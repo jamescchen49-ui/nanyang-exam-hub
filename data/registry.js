@@ -5,7 +5,7 @@
   global.EXAM_BANK = global.EXAM_BANK || {};
 
   const AVAILABLE_BANKS = {
-    // 五年級上學期（對齊指定版本五上單元，不超綱）
+    // 五年級上學期（嚴格對齊 108 課綱各版本五上單元，不超綱）
     g5_s1_chinese_nanyi: {
       key: 'g5_s1_chinese_nanyi',
       grade: 5,
@@ -14,7 +14,21 @@
       publisher: 'nanyi',
       file: './data/g5/s1/chinese_nanyi.js',
       count: 10,
-      label: '南一五上國語示範卷'
+      label: '南一五上國語示範卷',
+      units: [
+        { id: 'l1', label: '第 1 課', period: 'midterm', count: 1 },
+        { id: 'l2', label: '第 2 課', period: 'midterm', count: 1 },
+        { id: 'l3', label: '第 3 課', period: 'midterm', count: 1 },
+        { id: 'l4', label: '第 4 課', period: 'midterm', count: 1 },
+        { id: 'l5', label: '第 5 課', period: 'midterm', count: 1 },
+        { id: 'l6', label: '第 6 課', period: 'midterm', count: 0 },
+        { id: 'l7', label: '第 7 課', period: 'final', count: 1 },
+        { id: 'l8', label: '第 8 課', period: 'final', count: 1 },
+        { id: 'l9', label: '第 9 課', period: 'final', count: 1 },
+        { id: 'l10', label: '第 10 課', period: 'final', count: 1 },
+        { id: 'l11', label: '第 11 課', period: 'final', count: 1 },
+        { id: 'l12', label: '第 12 課', period: 'final', count: 0 }
+      ]
     },
     g5_s1_math_kangxuan: {
       key: 'g5_s1_math_kangxuan',
@@ -24,7 +38,19 @@
       publisher: 'kangxuan',
       file: './data/g5/s1/math_kangxuan.js',
       count: 10,
-      label: '康軒五上數學示範卷'
+      label: '康軒五上數學示範卷',
+      units: [
+        { id: 'u1', label: '第 1 單元 小數的加減', period: 'midterm', count: 2 },
+        { id: 'u2', label: '第 2 單元 因數與公因數', period: 'midterm', count: 1 },
+        { id: 'u3', label: '第 3 單元 倍數與公倍數', period: 'midterm', count: 2 },
+        { id: 'u4', label: '第 4 單元 擴分約分和通分', period: 'midterm', count: 0 },
+        { id: 'u5', label: '第 5 單元 多邊形與扇形', period: 'midterm', count: 1 },
+        { id: 'u6', label: '第 6 單元 異分母分數的加減', period: 'final', count: 1 },
+        { id: 'u7', label: '第 7 單元 線對稱圖形', period: 'final', count: 1 },
+        { id: 'u8', label: '第 8 單元 整數四則運算', period: 'final', count: 1 },
+        { id: 'u9', label: '第 9 單元 面積（平行四邊形／三角形／梯形）', period: 'final', count: 1 },
+        { id: 'u10', label: '第 10 單元 柱體錐體和球', period: 'final', count: 0 }
+      ]
     },
     g5_s1_math_hanlin: {
       key: 'g5_s1_math_hanlin',
@@ -34,7 +60,19 @@
       publisher: 'hanlin',
       file: './data/g5/s1/math_hanlin.js',
       count: 5,
-      label: '翰林五上數學對照示範卷'
+      label: '翰林五上數學對照示範卷',
+      units: [
+        { id: 'u1', label: '第 1 單元 折線圖', period: 'midterm', count: 1 },
+        { id: 'u2', label: '第 2 單元 倍數與因數', period: 'midterm', count: 1 },
+        { id: 'u3', label: '第 3 單元 平面圖形', period: 'midterm', count: 0 },
+        { id: 'u4', label: '第 4 單元 公倍數與公因數', period: 'midterm', count: 1 },
+        { id: 'u5', label: '第 5 單元 立體形體', period: 'midterm', count: 0 },
+        { id: 'u6', label: '第 6 單元 整數四則運算', period: 'final', count: 0 },
+        { id: 'u7', label: '第 7 單元 擴分、約分和異分母分數加減', period: 'final', count: 1 },
+        { id: 'u8', label: '第 8 單元 面積', period: 'final', count: 1 },
+        { id: 'u9', label: '第 9 單元 乘以幾分之一', period: 'final', count: 0 },
+        { id: 'u10', label: '第 10 單元 扇形', period: 'final', count: 0 }
+      ]
     },
     g5_s1_science_kangxuan: {
       key: 'g5_s1_science_kangxuan',
@@ -44,7 +82,13 @@
       publisher: 'kangxuan',
       file: './data/g5/s1/science_kangxuan.js',
       count: 10,
-      label: '康軒五上自然示範卷'
+      label: '康軒五上自然示範卷',
+      units: [
+        { id: 'u1', label: '第 1 單元 動物世界面面觀', period: 'midterm', count: 3 },
+        { id: 'u2', label: '第 2 單元 探索聲光世界', period: 'midterm', count: 2 },
+        { id: 'u3', label: '第 3 單元 神秘的天空（太陽、太陽系、四季星空）', period: 'final', count: 2 },
+        { id: 'u4', label: '第 4 單元 燃燒和生鏽', period: 'final', count: 3 }
+      ]
     },
     g5_s1_social_kangxuan: {
       key: 'g5_s1_social_kangxuan',
@@ -54,7 +98,13 @@
       publisher: 'kangxuan',
       file: './data/g5/s1/social_kangxuan.js',
       count: 10,
-      label: '康軒五上社會示範卷'
+      label: '康軒五上社會示範卷',
+      units: [
+        { id: 'u1', label: '第 1 單元 臺灣我的家', period: 'midterm', count: 2 },
+        { id: 'u2', label: '第 2 單元 臺灣的自然環境與生活', period: 'midterm', count: 3 },
+        { id: 'u3', label: '第 3 單元 尋根探源話臺灣', period: 'final', count: 3 },
+        { id: 'u4', label: '第 4 單元 大航海時代的臺灣', period: 'final', count: 2 }
+      ]
     },
     g5_s1_english_kangxuan: {
       key: 'g5_s1_english_kangxuan',
@@ -64,7 +114,15 @@
       publisher: 'kangxuan',
       file: './data/g5/s1/english_kangxuan.js',
       count: 10,
-      label: '康軒五上英語示範卷'
+      label: '康軒五上英語示範卷',
+      units: [
+        { id: 'u1', label: 'Unit 1', period: 'midterm', count: 2 },
+        { id: 'u2', label: 'Unit 2', period: 'midterm', count: 2 },
+        { id: 'r1', label: 'Review 1', period: 'midterm', count: 1 },
+        { id: 'u3', label: 'Unit 3', period: 'final', count: 2 },
+        { id: 'u4', label: 'Unit 4', period: 'final', count: 2 },
+        { id: 'r2', label: 'Review 2', period: 'final', count: 1 }
+      ]
     },
 
     // 三年級上學期示範驗證檔
@@ -76,7 +134,21 @@
       publisher: 'kangxuan',
       file: './data/g3/s1/chinese_kangxuan.js',
       count: 10,
-      label: '康軒三上國語示範卷'
+      label: '康軒三上國語示範卷',
+      units: [
+        { id: 'l1', label: '第 1 課', period: 'midterm', count: 1 },
+        { id: 'l2', label: '第 2 課', period: 'midterm', count: 1 },
+        { id: 'l3', label: '第 3 課', period: 'midterm', count: 1 },
+        { id: 'l4', label: '第 4 課', period: 'midterm', count: 1 },
+        { id: 'l5', label: '第 5 課', period: 'midterm', count: 1 },
+        { id: 'l6', label: '第 6 課', period: 'midterm', count: 0 },
+        { id: 'l7', label: '第 7 課', period: 'final', count: 1 },
+        { id: 'l8', label: '第 8 課', period: 'final', count: 1 },
+        { id: 'l9', label: '第 9 課', period: 'final', count: 1 },
+        { id: 'l10', label: '第 10 課', period: 'final', count: 1 },
+        { id: 'l11', label: '第 11 課', period: 'final', count: 1 },
+        { id: 'l12', label: '第 12 課', period: 'final', count: 0 }
+      ]
     },
     g3_s1_math_hanlin: {
       key: 'g3_s1_math_hanlin',
@@ -86,7 +158,18 @@
       publisher: 'hanlin',
       file: './data/g3/s1/math_hanlin.js',
       count: 10,
-      label: '翰林三上數學示範卷'
+      label: '翰林三上數學示範卷',
+      units: [
+        { id: 'u1', label: '第 1 單元 10000 以內的數', period: 'midterm', count: 1 },
+        { id: 'u2', label: '第 2 單元 四位數的加減', period: 'midterm', count: 1 },
+        { id: 'u3', label: '第 3 單元 毫米', period: 'midterm', count: 1 },
+        { id: 'u4', label: '第 4 單元 乘法', period: 'midterm', count: 2 },
+        { id: 'u5', label: '第 5 單元 角', period: 'midterm', count: 1 },
+        { id: 'u6', label: '第 6 單元 除法', period: 'final', count: 1 },
+        { id: 'u7', label: '第 7 單元 找規律與周長', period: 'final', count: 1 },
+        { id: 'u8', label: '第 8 單元 分數與圓', period: 'final', count: 1 },
+        { id: 'u9', label: '第 9 單元 公斤與公克', period: 'final', count: 1 }
+      ]
     }
   };
 
@@ -95,7 +178,7 @@
   global.EXAM_REGISTRY = {
     schoolName: '臺中市豐原區南陽國小',
     appTitle: '三～五年級多元題型平板測驗系統',
-    appVersion: '2.0.0',
+    appVersion: '2.1.0',
     storagePrefix: 'nyes_exam_',
 
     gradeOrder: [3, 4, 5],
@@ -125,6 +208,11 @@
       kangxuan: { id: 'kangxuan', name: '康軒', label: '康軒版', abbr: 'kx' },
       hanlin: { id: 'hanlin', name: '翰林', label: '翰林版', abbr: 'hl' },
       nanyi: { id: 'nanyi', name: '南一', label: '南一版', abbr: 'ny' }
+    },
+
+    periodLabels: {
+      midterm: '期中考範圍',
+      final: '期末考範圍'
     },
 
     // 各年級學期初始預設版本（家長於首頁切換後自動存入 localStorage: nyes_exam_version_prefs）
@@ -193,6 +281,16 @@
     getBankMeta: function (grade, semester, subject, publisher) {
       const key = `g${grade}_s${semester}_${subject}_${publisher}`;
       return AVAILABLE_BANKS[key] || null;
+    },
+
+    getBankUnits: function (bankKey) {
+      const meta = AVAILABLE_BANKS[bankKey];
+      return (meta && Array.isArray(meta.units)) ? meta.units : [];
+    },
+
+    getUnitMeta: function (bankKey, unitId) {
+      const units = this.getBankUnits(bankKey);
+      return units.find((u) => u.id === unitId) || null;
     },
 
     getAvailablePublishersFor: function (grade, semester, subject) {

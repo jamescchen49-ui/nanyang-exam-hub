@@ -112,16 +112,23 @@
             <div id="dispatchStatusAlert" class="dispatch-alert hidden" role="status"></div>
           </div>
 
-          <!-- 步驟 5：題數與洗牌 -->
+          <!-- 步驟 5：📌 選擇這次要考的單元範圍（平板大觸控勾選） -->
+          <div id="homeUnitPickerSection" class="form-group unit-picker-section">
+            <label class="form-label">5. 📌 選擇這次要考的單元範圍（點整張卡片即可打勾，自動記憶）</label>
+            <div id="homeUnitPickerContainer"></div>
+            <div id="homeUnitGuardAlert" class="dispatch-alert hidden" role="status"></div>
+          </div>
+
+          <!-- 步驟 6 & 7：題數與洗牌 -->
           <div class="form-row-split">
             <div class="form-group">
-              <label class="form-label">5. 測驗題數</label>
+              <label class="form-label">6. 測驗題數上限</label>
               <div id="countSelector" class="pill-group" role="radiogroup" aria-label="選擇題數"></div>
               <p id="countHint" class="helper-text"></p>
             </div>
 
             <div class="form-group">
-              <label class="form-label">6. 出題選項</label>
+              <label class="form-label">7. 出題選項</label>
               <label class="toggle-card" for="chkShuffle">
                 <input type="checkbox" id="chkShuffle" checked>
                 <span class="toggle-switch" aria-hidden="true"></span>
@@ -135,20 +142,38 @@
 
           <!-- 派卷連結預覽與動作按鈕 -->
           <div class="dispatch-panel">
-            <div class="share-url-box">
-              <span class="share-url-label">🔒 孩子專用派卷連結（帶版本參數＋鎖定作答，作答期間 100% 隱藏解答）</span>
-              <code id="shareUrlPreview" class="share-url-code"></code>
+            <div class="dispatch-actions dispatch-actions-primary">
+              <button id="btnStartNow" type="button" class="btn btn-primary btn-lg btn-start-hero">
+                🚀 開始作答
+              </button>
             </div>
-            <div class="dispatch-actions">
-              <button id="btnStartNow" type="button" class="btn btn-primary btn-lg">
-                🚀 立即開始練習
-              </button>
-              <button id="btnCopyLink" type="button" class="btn btn-secondary btn-lg">
-                🔗 複製派卷連結給孩子
-              </button>
-              <button id="btnNativeShare" type="button" class="btn btn-outline btn-lg hidden">
-                📤 系統分享
-              </button>
+
+            <div class="share-mode-panel">
+              <div class="share-mode-header">
+                <span class="share-url-label" id="shareUrlLabel">🔗 派卷連結預覽（兩種模式皆鎖定年級／版本且作答 100% 防偷看）</span>
+                <div class="share-mode-pills" role="tablist" aria-label="切換派卷連結模式">
+                  <button id="btnPreviewPickMode" type="button" class="pill-btn pill-btn-sm selected" role="tab" aria-selected="true">
+                    孩子自選單元（pick=1）
+                  </button>
+                  <button id="btnPreviewLockMode" type="button" class="pill-btn pill-btn-sm" role="tab" aria-selected="false">
+                    鎖定目前範圍（lock=1）
+                  </button>
+                </div>
+              </div>
+              <div class="share-url-box">
+                <code id="shareUrlPreview" class="share-url-code"></code>
+                <button id="btnCopyLink" type="button" class="btn btn-ghost btn-sm share-copy-inline">
+                  📋 複製預覽連結
+                </button>
+              </div>
+              <div class="dispatch-actions share-dual-actions">
+                <button id="btnSharePick" type="button" class="btn btn-secondary btn-lg">
+                  🔗 分享連結（讓孩子自己打勾選單元）
+                </button>
+                <button id="btnShareLock" type="button" class="btn btn-outline btn-lg">
+                  🔒 分享連結（直接鎖定目前勾選範圍開考）
+                </button>
+              </div>
             </div>
           </div>
         </div>
@@ -186,12 +211,46 @@
         </div>
       </section>
 
+      <!-- ==================== 畫面一Ｂ：孩子自選單元專頁（模式 A：pick=1） ==================== -->
+      <section id="viewChildPick" class="view-section hidden">
+        <div class="hero-card child-pick-hero">
+          <div class="hero-text">
+            <p class="hero-eyebrow">🎯 孩子自選範圍模式・已鎖定年級與教科書版本</p>
+            <h1 class="hero-title" id="childPickTitle">五年級上學期・數學（康軒版）</h1>
+            <p class="hero-desc" id="childPickDesc">
+              請直接用手指或觸控筆點選下面要練習的單元（或直接點期中／期末快速篩選），選好後按「開始作答」！
+            </p>
+          </div>
+        </div>
+
+        <div id="childPickVersionDetail" class="exam-version-detail hidden"></div>
+
+        <div class="card child-pick-card">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">📌 選擇這次要考的單元範圍</h2>
+              <p class="card-hint" id="childPickLimitHint">點整張卡片即可打勾，系統會自動記住你的勾選範圍。</p>
+            </div>
+          </div>
+
+          <div id="childPickUnitContainer"></div>
+          <div id="childPickGuardAlert" class="dispatch-alert hidden" role="status"></div>
+
+          <div class="child-pick-footer">
+            <button id="btnChildPickStart" type="button" class="btn btn-primary btn-lg btn-start-hero">
+              🚀 開始作答
+            </button>
+          </div>
+        </div>
+      </section>
+
       <!-- ==================== 畫面二：測驗作答區 ==================== -->
       <section id="viewExam" class="view-section hidden">
         <div class="exam-meta-bar">
           <div class="exam-meta-left">
             <span id="examSubjectBadge" class="badge badge-primary"></span>
             <span id="examVersionBadge" class="badge badge-neutral"></span>
+            <span id="examScopeBadge" class="badge badge-scope hidden"></span>
             <span id="examMistakeModeBadge" class="badge badge-danger hidden">🔁 錯題重考模式</span>
           </div>
           <div class="exam-meta-right">
@@ -223,6 +282,9 @@
             </button>
             <button id="btnRetryWrong" type="button" class="btn btn-danger hidden">
               🔁 只重考錯題
+            </button>
+            <button id="btnResultRepick" type="button" class="btn btn-secondary hidden">
+              📌 重新選擇單元
             </button>
             <button id="btnPrintResult" type="button" class="btn btn-outline">
               🖨️ 列印檢討卷

@@ -7,6 +7,7 @@
 
   const STORAGE_KEYS = {
     VERSION_PREFS: 'nyes_exam_version_prefs',
+    UNIT_PREFS: 'nyes_exam_unit_prefs',
     PREFS: 'nyes_exam_prefs',
     ACTIVE_SESSION: 'nyes_exam_active_session',
     LAST_RESULT: 'nyes_exam_last_result',
@@ -29,15 +30,19 @@
       count: 10,
       shuffle: true
     },
-    versionPrefs: {},    // { g5_s1: { chinese: 'nanyi', math: 'kangxuan', ... } }
-    currentView: 'home', // 'home' | 'exam' | 'result' | 'mistakes'
-    session: null,       // 進行中的測驗狀態
-    result: null,        // 交卷後的成績與家長複核狀態
-    resultFilter: 'all', // 'all' | 'wrong' | 'pending'
+    versionPrefs: {},      // { g5_s1: { chinese: 'nanyi', math: 'kangxuan', ... } }
+    unitPrefs: {},         // { g5_s1_math_kangxuan: ['u1', 'u2', ...] }
+    sharePreviewMode: 'pick', // 'pick' | 'lock'
+    pickContext: null,     // 模式 A（pick=1）孩子自選頁面之鎖定參數
+    openAccordions: {},    // 五科綜合摺疊列展開狀態記憶
+    currentView: 'home',   // 'home' | 'pick' | 'exam' | 'result' | 'mistakes'
+    session: null,         // 進行中的測驗狀態
+    result: null,          // 交卷後的成績與家長複核狀態
+    resultFilter: 'all',   // 'all' | 'wrong' | 'pending'
     mistakePubFilter: 'all',
     mistakeSubjFilter: 'all',
-    matchPick: {},       // { [qId]: { side: 'left'|'right', idx: number } }
-    canvasRedraws: [],   // 記錄當前畫面畫布重繪函式，避免鍵盤彈出重建 DOM 失焦
+    matchPick: {},         // { [qId]: { side: 'left'|'right', idx: number } }
+    canvasRedraws: [],     // 記錄當前畫面畫布重繪函式，避免鍵盤彈出重建 DOM 失焦
     questionMap: new Map(),
     bankLoadPromises: {},
     toastTimer: null,
@@ -346,6 +351,358 @@
     });
 
     return { bankKeys, readySubjects, missingSubjects, totalAvailableCount };
+  }
+
+  /* ==================== 單元目錄篩選、自動記憶與平板大觸控勾選元件 ==================== */
+  function getUnitQuestionCount(bankKey, unitId) {
+    const loaded = global.EXAM_BANK && global.EXAM_BANK[bankKey];
+    if (Array.isArray(loaded)) {
+      return loaded.filter((q) => q && q.unitId === unitId).length;
+    }
+    const uMeta = global.EXAM_REGISTRY.getUnitMeta(bankKey, unitId);
+    return uMeta && typeof uMeta.count === 'number' ? uMeta.count : 0;
+  }
+
+  function getBankUnitsWithCounts(bankKey) {
+    const units = global.EXAM_REGISTRY.getBankUnits(bankKey);
+    return units.map((u) => ({
+      id: u.id,
+      label: u.label,
+      period: u.period,
+      count: getUnitQuestionCount(bankKey, u.id)
+    }));
+  }
+
+  function getSelectableUnitIdsForBank(bankKey, periodFilter) {
+    return getBankUnitsWithCounts(bankKey)
+      .filter((u) => u.count > 0 && (!periodFilter || u.period === periodFilter))
+      .map((u) => u.id);
+  }
+
+  function getSelectedUnitsForBank(bankKey) {
+    const selectableIds = getSelectableUnitIdsForBank(bankKey);
+    const selectableSet = new Set(selectableIds);
+    const saved = appState.unitPrefs[bankKey];
+    if (Array.isArray(saved)) {
+      return saved.filter((id) => selectableSet.has(id));
+    }
+    // 尚未設定過此版本卷時，預設勾選全部有題目的單元
+    return selectableIds.slice();
+  }
+
+  function setSelectedUnitsForBank(bankKey, unitIds) {
+    const selectableSet = new Set(getSelectableUnitIdsForBank(bankKey));
+    const cleaned = Array.from(new Set((unitIds || []).filter((id) => selectableSet.has(id))));
+    appState.unitPrefs[bankKey] = cleaned;
+    safeSetStorage(STORAGE_KEYS.UNIT_PREFS, appState.unitPrefs);
+  }
+
+  function sameIdSet(a, b) {
+    if (a.length !== b.length) return false;
+    const setB = new Set(b);
+    return a.every((id) => setB.has(id));
+  }
+
+  function formatShortUnitRange(units, selectedSet) {
+    const picked = units.filter((u) => selectedSet.has(u.id));
+    if (picked.length === 0) return '';
+
+    const shortToken = (u) => {
+      const mLesson = u.label.match(/^第\s*(\d+)\s*課/);
+      if (mLesson) return { kind: '課', num: mLesson[1], raw: `第 ${mLesson[1]} 課` };
+      const mUnit = u.label.match(/^第\s*(\d+)\s*單元/);
+      if (mUnit) return { kind: '單元', num: mUnit[1], raw: `第 ${mUnit[1]} 單元` };
+      return { kind: 'other', num: null, raw: u.label };
+    };
+
+    const tokens = picked.map(shortToken);
+    const allLesson = tokens.every((t) => t.kind === '課');
+    const allUnit = tokens.every((t) => t.kind === '單元');
+
+    if (picked.length === 1) {
+      return picked[0].label;
+    }
+    if (allLesson) {
+      return `第 ${tokens.map((t) => t.num).join('、')} 課`;
+    }
+    if (allUnit) {
+      return `第 ${tokens.map((t) => t.num).join('、')} 單元`;
+    }
+    return picked.map((u) => u.label).join('、');
+  }
+
+  function formatPeriodRangeLabel(units, period) {
+    const group = units.filter((u) => u.period === period);
+    if (group.length === 0) return '';
+    const first = group[0].label;
+    const last = group[group.length - 1].label;
+    const mLesson1 = first.match(/^第\s*(\d+)\s*課/);
+    const mLesson2 = last.match(/^第\s*(\d+)\s*課/);
+    if (mLesson1 && mLesson2) return `第 ${mLesson1[1]}～${mLesson2[1]} 課`;
+    const mUnit1 = first.match(/^第\s*(\d+)\s*單元/);
+    const mUnit2 = last.match(/^第\s*(\d+)\s*單元/);
+    if (mUnit1 && mUnit2) return `第 ${mUnit1[1]}～${mUnit2[1]} 單元`;
+    return group.length === 1 ? first : `${first}～${last}`;
+  }
+
+  function buildSelectionSummary(grade, semester, subject, versionMap, overrideByBank) {
+    const info = resolveDispatchBanks(grade, semester, subject, versionMap);
+    const selectedUnitsByBank = {};
+    let selectedUnitCount = 0;
+    let selectedQuestionCount = 0;
+
+    let allMatchMidterm = info.bankKeys.length > 0;
+    let allMatchFinal = info.bankKeys.length > 0;
+    let allMatchFull = info.bankKeys.length > 0;
+    let anyMidtermSelectable = false;
+    let anyFinalSelectable = false;
+
+    info.bankKeys.forEach((bankKey) => {
+      const units = getBankUnitsWithCounts(bankKey);
+      const selectableAll = units.filter((u) => u.count > 0).map((u) => u.id);
+      const selectableMid = units.filter((u) => u.count > 0 && u.period === 'midterm').map((u) => u.id);
+      const selectableFin = units.filter((u) => u.count > 0 && u.period === 'final').map((u) => u.id);
+
+      if (selectableMid.length > 0) anyMidtermSelectable = true;
+      if (selectableFin.length > 0) anyFinalSelectable = true;
+
+      const selected = overrideByBank && Array.isArray(overrideByBank[bankKey])
+        ? overrideByBank[bankKey].filter((id) => selectableAll.includes(id))
+        : getSelectedUnitsForBank(bankKey);
+
+      selectedUnitsByBank[bankKey] = selected;
+      selectedUnitCount += selected.length;
+      const selSet = new Set(selected);
+      units.forEach((u) => {
+        if (selSet.has(u.id)) selectedQuestionCount += u.count;
+      });
+
+      if (!sameIdSet(selected, selectableMid)) allMatchMidterm = false;
+      if (!sameIdSet(selected, selectableFin)) allMatchFinal = false;
+      if (!sameIdSet(selected, selectableAll)) allMatchFull = false;
+    });
+
+    let preset = 'custom';
+    if (selectedUnitCount === 0) {
+      preset = 'none';
+    } else if (allMatchFull) {
+      preset = 'all';
+    } else if (allMatchMidterm && anyMidtermSelectable) {
+      preset = 'midterm';
+    } else if (allMatchFinal && anyFinalSelectable) {
+      preset = 'final';
+    }
+
+    let scopeSummary = '';
+    if (selectedUnitCount === 0) {
+      scopeSummary = '尚未選擇單元';
+    } else if (subject !== 'all' && info.bankKeys.length === 1) {
+      const bankKey = info.bankKeys[0];
+      const units = getBankUnitsWithCounts(bankKey);
+      const selSet = new Set(selectedUnitsByBank[bankKey]);
+      if (preset === 'midterm') {
+        scopeSummary = `期中考範圍｜${formatPeriodRangeLabel(units, 'midterm')}`;
+      } else if (preset === 'final') {
+        scopeSummary = `期末考範圍｜${formatPeriodRangeLabel(units, 'final')}`;
+      } else if (preset === 'all') {
+        scopeSummary = '全冊範圍｜全部單元';
+      } else {
+        scopeSummary = `自選範圍（${selectedUnitCount} 單元）｜${formatShortUnitRange(units, selSet)}`;
+      }
+    } else {
+      if (preset === 'midterm') {
+        scopeSummary = '期中全科範圍';
+      } else if (preset === 'final') {
+        scopeSummary = '期末全科範圍';
+      } else if (preset === 'all') {
+        scopeSummary = '全冊五科範圍';
+      } else {
+        scopeSummary = `自選多科範圍（共 ${selectedUnitCount} 單元）`;
+      }
+    }
+
+    return {
+      dispatchInfo: info,
+      selectedUnitsByBank,
+      selectedUnitCount,
+      selectedQuestionCount,
+      preset,
+      scopeSummary
+    };
+  }
+
+  function applyQuickUnitFilter(grade, semester, subject, versionMap, mode) {
+    const info = resolveDispatchBanks(grade, semester, subject, versionMap);
+    info.bankKeys.forEach((bankKey) => {
+      if (mode === 'clear') {
+        setSelectedUnitsForBank(bankKey, []);
+      } else if (mode === 'all') {
+        setSelectedUnitsForBank(bankKey, getSelectableUnitIdsForBank(bankKey));
+      } else if (mode === 'midterm' || mode === 'final') {
+        setSelectedUnitsForBank(bankKey, getSelectableUnitIdsForBank(bankKey, mode));
+      }
+    });
+  }
+
+  function createPeriodGroupsElement(bankKey, onChange) {
+    const units = getBankUnitsWithCounts(bankKey);
+    const selectedSet = new Set(getSelectedUnitsForBank(bankKey));
+    const wrap = document.createElement('div');
+    wrap.className = 'unit-periods-wrap';
+
+    const periods = [
+      { key: 'midterm', title: '📘 期中範圍（前半冊）' },
+      { key: 'final', title: '📕 期末範圍（後半冊）' }
+    ];
+
+    periods.forEach((pInfo) => {
+      const groupUnits = units.filter((u) => u.period === pInfo.key);
+      if (groupUnits.length === 0) return;
+
+      const groupSelCount = groupUnits.filter((u) => selectedSet.has(u.id)).length;
+      const groupQCount = groupUnits.reduce((sum, u) => sum + (selectedSet.has(u.id) ? u.count : 0), 0);
+
+      const groupEl = document.createElement('div');
+      groupEl.className = 'unit-period-group';
+
+      const header = document.createElement('div');
+      header.className = 'unit-period-header';
+      header.innerHTML = `
+        <span class="unit-period-title">${pInfo.title}</span>
+        <span class="unit-period-meta">已選 ${groupSelCount} 單元・共 ${groupQCount} 題</span>
+      `;
+      groupEl.appendChild(header);
+
+      const grid = document.createElement('div');
+      grid.className = 'unit-cards-grid';
+
+      groupUnits.forEach((u) => {
+        const isEmpty = u.count === 0;
+        const isChecked = !isEmpty && selectedSet.has(u.id);
+
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = `unit-check-card${isChecked ? ' checked' : ''}${isEmpty ? ' disabled-empty' : ''}`;
+        btn.setAttribute('role', 'checkbox');
+        btn.setAttribute('aria-checked', String(isChecked));
+        if (isEmpty) {
+          btn.disabled = true;
+          btn.title = '此單元目前尚無題目，待擴充';
+        }
+
+        const pillText = isEmpty ? '0 題・待擴充' : `${u.count} 題`;
+        btn.innerHTML = `
+          <span class="unit-check-left">
+            <span class="unit-checkbox-box" aria-hidden="true">${isChecked ? '✓' : ''}</span>
+            <span class="unit-check-label">${escapeHtml(u.label)}</span>
+          </span>
+          <span class="unit-count-pill">${escapeHtml(pillText)}</span>
+        `;
+
+        if (!isEmpty) {
+          btn.addEventListener('click', () => {
+            const cur = getSelectedUnitsForBank(bankKey);
+            const next = cur.includes(u.id)
+              ? cur.filter((id) => id !== u.id)
+              : cur.concat([u.id]);
+            setSelectedUnitsForBank(bankKey, next);
+            onChange();
+          });
+        }
+
+        grid.appendChild(btn);
+      });
+
+      groupEl.appendChild(grid);
+      wrap.appendChild(groupEl);
+    });
+
+    return wrap;
+  }
+
+  function renderUnitPicker(containerEl, cfg) {
+    const { grade, semester, subject, versionMap, onChange } = cfg;
+    const reg = global.EXAM_REGISTRY;
+    const summary = buildSelectionSummary(grade, semester, subject, versionMap);
+
+    containerEl.innerHTML = '';
+    if (summary.dispatchInfo.bankKeys.length === 0) {
+      return summary;
+    }
+
+    const isAll = subject === 'all';
+    const quickBar = document.createElement('div');
+    quickBar.className = 'unit-quick-bar';
+
+    const quickDefs = [
+      { key: 'midterm', cls: 'quick-midterm', label: isAll ? '📘 期中全科' : '📘 期中考範圍' },
+      { key: 'final', cls: 'quick-final', label: isAll ? '📕 期末全科' : '📕 期末考範圍' },
+      { key: 'all', cls: 'quick-all', label: '☑️ 全冊全選' },
+      { key: 'clear', cls: 'quick-clear', label: '⬜ 清除重選' }
+    ];
+
+    quickDefs.forEach((qd) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      const isActive = (qd.key !== 'clear' && summary.preset === qd.key) || (qd.key === 'clear' && summary.preset === 'none');
+      btn.className = `unit-quick-btn ${qd.cls}${isActive ? ' active' : ''}`;
+      btn.textContent = qd.label;
+      btn.addEventListener('click', () => {
+        applyQuickUnitFilter(grade, semester, subject, versionMap, qd.key);
+        onChange();
+      });
+      quickBar.appendChild(btn);
+    });
+    containerEl.appendChild(quickBar);
+
+    if (!isAll) {
+      const bankKey = summary.dispatchInfo.bankKeys[0];
+      containerEl.appendChild(createPeriodGroupsElement(bankKey, onChange));
+    } else {
+      const accList = document.createElement('div');
+      accList.className = 'subject-accordion-list';
+
+      summary.dispatchInfo.readySubjects.forEach((subjKey) => {
+        const pub = versionMap[subjKey];
+        const bankKey = reg.makeBankKey(grade, semester, subjKey, pub);
+        const subjInfo = reg.subjects[subjKey];
+        const units = getBankUnitsWithCounts(bankKey);
+        const selectedIds = getSelectedUnitsForBank(bankKey);
+        const selSet = new Set(selectedIds);
+        const qCount = units.reduce((sum, u) => sum + (selSet.has(u.id) ? u.count : 0), 0);
+
+        const details = document.createElement('details');
+        details.className = 'subject-accordion';
+        if (appState.openAccordions[bankKey]) {
+          details.open = true;
+        }
+        details.addEventListener('toggle', () => {
+          appState.openAccordions[bankKey] = details.open;
+        });
+
+        const sumEl = document.createElement('summary');
+        sumEl.className = 'subject-accordion-summary';
+        sumEl.innerHTML = `
+          <span class="subject-acc-left">
+            <span class="subject-acc-chevron" aria-hidden="true">▶</span>
+            <span>${subjInfo.icon} ${escapeHtml(subjInfo.name)}（${escapeHtml(getPublisherName(pub, true))}）</span>
+          </span>
+          <span class="badge ${qCount > 0 ? 'badge-primary' : 'badge-neutral'}">已選 ${selectedIds.length} 單元・共 ${qCount} 題</span>
+        `;
+
+        const body = document.createElement('div');
+        body.className = 'subject-acc-body';
+        body.appendChild(createPeriodGroupsElement(bankKey, onChange));
+
+        details.appendChild(sumEl);
+        details.appendChild(body);
+        accList.appendChild(details);
+      });
+
+      containerEl.appendChild(accList);
+    }
+
+    return summary;
   }
 
   /* ==================== 分年級＋學期＋版本 累積錯題本 ==================== */
@@ -715,19 +1072,29 @@
     appState.currentView = viewName;
 
     $('viewHome').classList.toggle('hidden', viewName !== 'home');
+    $('viewChildPick').classList.toggle('hidden', viewName !== 'pick');
     $('viewExam').classList.toggle('hidden', viewName !== 'exam');
     $('viewResult').classList.toggle('hidden', viewName !== 'result');
     $('viewMistakes').classList.toggle('hidden', viewName !== 'mistakes');
     $('examBottomBar').classList.toggle('hidden', viewName !== 'exam');
 
     const isLocked = Boolean(
+      viewName === 'pick' ||
       (viewName === 'exam' && appState.session && appState.session.locked) ||
       (viewName === 'result' && appState.result && appState.result.locked)
     );
 
-    $('lockBadge').classList.toggle('hidden', !isLocked);
+    const lockBadge = $('lockBadge');
+    lockBadge.classList.toggle('hidden', !isLocked);
+    if (viewName === 'pick') {
+      lockBadge.textContent = '🎯 孩子自選範圍';
+      lockBadge.title = '已鎖定年級、科目與版本，請直接打勾這次要考的單元';
+    } else {
+      lockBadge.textContent = '🔒 鎖定作答';
+      lockBadge.title = '鎖定作答模式：交卷前隱藏回首頁與版本切換';
+    }
 
-    // lock=1 時作答與檢討期間隱藏回首頁與版本切換入口
+    // pick=1 與 lock=1 期間隱藏回首頁與版本切換入口
     const showHomeBtn = viewName === 'mistakes' || (viewName === 'exam' && !isLocked) || (viewName === 'result' && !isLocked);
     $('btnHome').classList.toggle('hidden', !showHomeBtn);
     $('btnViewMode').classList.toggle('hidden', viewName !== 'exam');
@@ -736,22 +1103,40 @@
       $('topBarTitle').textContent = '南陽國小多元題型平板測驗系統';
       $('topBarSub').textContent = `${global.EXAM_REGISTRY.schoolName}・自由切換康軒／翰林／南一版本`;
       renderHomeView();
+    } else if (viewName === 'pick' && appState.pickContext) {
+      const p = appState.pickContext;
+      const gsLabel = getGradeSemLabel(p.grade, p.semester);
+      if (p.subject === 'all') {
+        $('topBarTitle').textContent = `${gsLabel}・五科綜合（自選範圍）`;
+        $('topBarSub').textContent = formatVersionSummary('all', p.versionMap);
+      } else {
+        const pubLabel = getPublisherName(p.versionMap[p.subject], true);
+        $('topBarTitle').textContent = `${gsLabel}・${getSubjectName(p.subject)}（${pubLabel}）`;
+        $('topBarSub').textContent = '請打勾這次要複習的單元範圍';
+      }
+      renderChildPickView();
     } else if (viewName === 'exam' && appState.session) {
       const s = appState.session;
       const gsLabel = getGradeSemLabel(s.grade, s.semester);
       if (s.subject === 'all') {
         $('topBarTitle').textContent = `${gsLabel}・五科綜合（已依指定版本出題）`;
-        $('topBarSub').textContent = s.versionSummary;
+        $('topBarSub').textContent = s.scopeSummary
+          ? `${s.scopeSummary}｜${s.versionSummary}`
+          : s.versionSummary;
       } else {
         const pubLabel = getPublisherName(s.versionMap[s.subject], true);
         $('topBarTitle').textContent = `${gsLabel}・${getSubjectName(s.subject)}（${pubLabel}）`;
-        $('topBarSub').textContent = s.mistakeMode ? '錯題加強重考卷' : `${global.EXAM_REGISTRY.schoolName} 嚴格對齊範圍測驗`;
+        $('topBarSub').textContent = s.mistakeMode
+          ? '錯題加強重考卷'
+          : (s.scopeSummary || `${global.EXAM_REGISTRY.schoolName} 嚴格對齊範圍測驗`);
       }
     } else if (viewName === 'result' && appState.result) {
       const r = appState.result;
       const gsLabel = getGradeSemLabel(r.grade, r.semester);
       $('topBarTitle').textContent = `成績單與家長複核 — ${gsLabel}・${getSubjectName(r.subject)}`;
-      $('topBarSub').textContent = r.versionSummary;
+      $('topBarSub').textContent = r.scopeSummary
+        ? `${r.scopeSummary}｜${r.versionSummary}`
+        : r.versionSummary;
     } else if (viewName === 'mistakes') {
       const d = appState.dispatcher;
       $('topBarTitle').textContent = `分版本累積錯題本 — ${getGradeSemLabel(d.grade, d.semester)}`;
@@ -761,11 +1146,35 @@
     global.scrollTo({ top: 0, behavior: 'auto' });
   }
 
-  /* ==================== 首頁：家長版本設定與一鍵派卷器 ==================== */
-  function buildShareUrl() {
+  /* ==================== 首頁：家長版本設定與雙模式一鍵派卷器 ==================== */
+  function encodeUnitsParam(subject, versionMap, summary) {
+    const reg = global.EXAM_REGISTRY;
+    if (subject !== 'all') {
+      const bankKey = summary.dispatchInfo.bankKeys[0];
+      const ids = (bankKey && summary.selectedUnitsByBank[bankKey]) || [];
+      return ids.join(',');
+    }
+    const parts = [];
+    summary.dispatchInfo.readySubjects.forEach((subjKey) => {
+      const bankKey = reg.makeBankKey(
+        appState.dispatcher.grade,
+        appState.dispatcher.semester,
+        subjKey,
+        versionMap[subjKey]
+      );
+      const ids = summary.selectedUnitsByBank[bankKey] || [];
+      if (ids.length > 0) {
+        parts.push(`${subjKey}:${ids.join('.')}`);
+      }
+    });
+    return parts.join(',');
+  }
+
+  function buildShareUrl(mode) {
     const reg = global.EXAM_REGISTRY;
     const d = appState.dispatcher;
     const vMap = getVersionMapFor(d.grade, d.semester);
+    const shareMode = mode || appState.sharePreviewMode || 'pick';
     const base = `${global.location.origin}${global.location.pathname}`;
     const params = new URLSearchParams();
     params.set('g', String(d.grade));
@@ -781,8 +1190,34 @@
 
     params.set('n', String(d.count));
     params.set('shuffle', d.shuffle ? '1' : '0');
-    params.set('lock', '1');
+
+    if (shareMode === 'pick') {
+      params.set('pick', '1');
+    } else {
+      const summary = buildSelectionSummary(d.grade, d.semester, d.subject, vMap);
+      if (summary.preset === 'midterm' || summary.preset === 'final') {
+        params.set('period', summary.preset);
+      } else if (summary.preset === 'custom') {
+        const unitsStr = encodeUnitsParam(d.subject, vMap, summary);
+        if (unitsStr) params.set('units', unitsStr);
+      }
+      params.set('lock', '1');
+    }
+
     return `${base}?${params.toString()}`;
+  }
+
+  function updateSharePreviewUI() {
+    const isPick = appState.sharePreviewMode !== 'lock';
+    $('btnPreviewPickMode').classList.toggle('selected', isPick);
+    $('btnPreviewPickMode').setAttribute('aria-selected', String(isPick));
+    $('btnPreviewLockMode').classList.toggle('selected', !isPick);
+    $('btnPreviewLockMode').setAttribute('aria-selected', String(!isPick));
+
+    $('shareUrlLabel').textContent = isPick
+      ? '🔗 模式 A｜孩子自選範圍連結（鎖定年級與版本，進入後由孩子自己打勾選單元再開考）'
+      : '🔒 模式 B｜家長鎖定範圍連結（點開直接進入目前勾選之單元考卷，無須再勾選）';
+    $('shareUrlPreview').textContent = buildShareUrl(isPick ? 'pick' : 'lock');
   }
 
   function saveDispatcherPrefs() {
@@ -805,8 +1240,9 @@
     if (savedSession && Array.isArray(savedSession.questionIds) && savedSession.questionIds.length > 0) {
       const answeredCount = countAnsweredInSessionRaw(savedSession);
       const gsText = getGradeSemLabel(savedSession.grade, savedSession.semester || 1);
+      const scopePart = savedSession.scopeSummary ? `・${savedSession.scopeSummary}` : '';
       $('resumeBannerDesc').textContent =
-        `${gsText}・${getSubjectName(savedSession.subject)}（${savedSession.versionSummary || ''}），已作答 ${answeredCount} / ${savedSession.questionIds.length} 題，所有選項與手寫算式皆已保留。`;
+        `${gsText}・${getSubjectName(savedSession.subject)}（${savedSession.versionSummary || ''}${scopePart}），已作答 ${answeredCount} / ${savedSession.questionIds.length} 題，所有選項與手寫算式皆已保留。`;
       $('resumeBanner').classList.remove('hidden');
     } else {
       $('resumeBanner').classList.add('hidden');
@@ -964,7 +1400,32 @@
       alertEl.classList.add('hidden');
     }
 
-    // 5. 題數選擇
+    // 5. 📌 單元／課次勾選器
+    const pickerSection = $('homeUnitPickerSection');
+    const guardAlert = $('homeUnitGuardAlert');
+    let unitSummary;
+    if (activeDispatch.totalAvailableCount > 0) {
+      pickerSection.classList.remove('hidden');
+      unitSummary = renderUnitPicker($('homeUnitPickerContainer'), {
+        grade: d.grade,
+        semester: d.semester,
+        subject: d.subject,
+        versionMap: vMap,
+        onChange: () => renderHomeView()
+      });
+      if (unitSummary.selectedQuestionCount === 0) {
+        guardAlert.textContent = '⚠️ 尚未勾選任何有題目的單元，請點擊上方「期中考／期末考／全冊全選」或勾選任一有題目的單元卡片。';
+        guardAlert.classList.remove('hidden');
+      } else {
+        guardAlert.classList.add('hidden');
+      }
+    } else {
+      pickerSection.classList.add('hidden');
+      guardAlert.classList.add('hidden');
+      unitSummary = buildSelectionSummary(d.grade, d.semester, d.subject, vMap);
+    }
+
+    // 6. 題數選擇
     const countEl = $('countSelector');
     countEl.innerHTML = '';
     COUNT_OPTIONS.forEach((cnt) => {
@@ -980,26 +1441,88 @@
       countEl.appendChild(btn);
     });
 
-    const maxAvail = activeDispatch.totalAvailableCount;
-    const effectiveCount = d.count === 'all' ? maxAvail : Math.min(Number(d.count) || maxAvail, maxAvail);
-    $('countHint').textContent = maxAvail === 0
+    const bankTotal = activeDispatch.totalAvailableCount;
+    const selectedAvail = unitSummary.selectedQuestionCount;
+    const effectiveCount = d.count === 'all' ? selectedAvail : Math.min(Number(d.count) || selectedAvail, selectedAvail);
+    $('countHint').textContent = bankTotal === 0
       ? '請先選擇已建置題庫的年級、學期與出版社版本。'
-      : (d.count !== 'all' && Number(d.count) > maxAvail
-          ? `目前此版本題庫共有 ${maxAvail} 題示範題，將出題全部 ${effectiveCount} 題（日後擴充題庫即自動補足）。`
-          : `本次測驗預計出題 ${effectiveCount} 題（本範圍共 ${maxAvail} 題）。`);
+      : (selectedAvail === 0
+          ? '目前勾選範圍為 0 題，請先於上方勾選要考的單元。'
+          : (d.count !== 'all' && Number(d.count) > selectedAvail
+              ? `已選範圍（${unitSummary.scopeSummary}）目前共有 ${selectedAvail} 題，將全數出題（日後擴充題庫即自動補足）。`
+              : `本次預計出題 ${effectiveCount} 題（已選 ${unitSummary.selectedUnitCount} 單元，共 ${selectedAvail} 題可用）。`));
 
     $('chkShuffle').checked = Boolean(d.shuffle);
-    $('shareUrlPreview').textContent = buildShareUrl();
+    updateSharePreviewUI();
 
-    const canStart = maxAvail > 0;
-    $('btnStartNow').disabled = !canStart;
-    $('btnCopyLink').disabled = !canStart;
-    $('btnNativeShare').disabled = !canStart;
-    $('btnNativeShare').classList.toggle('hidden', typeof navigator.share !== 'function');
+    const hasBank = bankTotal > 0;
+    const canStartNow = hasBank && selectedAvail > 0;
 
-    // 6. 錯題本與歷史摘要
+    $('btnStartNow').disabled = !canStartNow;
+    $('btnStartNow').textContent = !hasBank
+      ? '⚠️ 請先選擇已建置題庫的版本'
+      : (selectedAvail === 0
+          ? '⚠️ 請先勾選至少 1 個有題目的單元'
+          : `🚀 開始作答（已選 ${unitSummary.selectedUnitCount} 單元，共 ${effectiveCount} 題）`);
+
+    // 孩子自選模式（pick=1）只要版本卷存在即可分享；家長鎖定模式（lock=1）須至少勾選 1 個有題單元
+    $('btnSharePick').disabled = !hasBank;
+    $('btnShareLock').disabled = !canStartNow;
+    $('btnCopyLink').disabled = appState.sharePreviewMode === 'lock' ? !canStartNow : !hasBank;
+
+    // 7. 錯題本與歷史摘要
     renderHomeMistakeSummary(d.grade, d.semester, vMap);
     renderHomeHistory();
+  }
+
+  /* ==================== 畫面一Ｂ：孩子自選範圍專頁（模式 A：pick=1） ==================== */
+  function renderChildPickView() {
+    const p = appState.pickContext;
+    if (!p) return;
+
+    const reg = global.EXAM_REGISTRY;
+    const gsLabel = getGradeSemLabel(p.grade, p.semester);
+    if (p.subject === 'all') {
+      $('childPickTitle').textContent = `${gsLabel}・五科綜合`;
+      const info = resolveDispatchBanks(p.grade, p.semester, 'all', p.versionMap);
+      const vDetail = $('childPickVersionDetail');
+      vDetail.innerHTML = '<strong>已鎖定各科教科書版本：</strong>' + info.readySubjects.map((s) => {
+        const subjInfo = reg.subjects[s];
+        return `<span class="badge badge-neutral">${subjInfo.icon} ${escapeHtml(subjInfo.name)}：${escapeHtml(getPublisherName(p.versionMap[s], true))}</span>`;
+      }).join('');
+      vDetail.classList.remove('hidden');
+    } else {
+      const pubLabel = getPublisherName(p.versionMap[p.subject], true);
+      $('childPickTitle').textContent = `${gsLabel}・${getSubjectName(p.subject)}（${pubLabel}）`;
+      $('childPickVersionDetail').classList.add('hidden');
+    }
+
+    const limitText = p.count === 'all' ? '不限題數（所選範圍全考）' : `最多出題 ${p.count} 題`;
+    $('childPickLimitHint').textContent = `點整張卡片即可打勾，系統會自動記住你的勾選範圍｜本卷設定：${limitText}。`;
+
+    const summary = renderUnitPicker($('childPickUnitContainer'), {
+      grade: p.grade,
+      semester: p.semester,
+      subject: p.subject,
+      versionMap: p.versionMap,
+      onChange: () => renderChildPickView()
+    });
+
+    const selectedAvail = summary.selectedQuestionCount;
+    const effectiveCount = p.count === 'all' ? selectedAvail : Math.min(Number(p.count) || selectedAvail, selectedAvail);
+    const guardEl = $('childPickGuardAlert');
+    const startBtn = $('btnChildPickStart');
+
+    if (selectedAvail === 0) {
+      guardEl.textContent = '⚠️ 請至少勾選 1 個有題目的單元（或點擊上方期中／期末／全冊全選按鈕），才能開始作答喔！';
+      guardEl.classList.remove('hidden');
+      startBtn.disabled = true;
+      startBtn.textContent = '⚠️ 請先勾選至少 1 個有題目的單元';
+    } else {
+      guardEl.classList.add('hidden');
+      startBtn.disabled = false;
+      startBtn.textContent = `🚀 開始作答（已選 ${summary.selectedUnitCount} 單元，共 ${effectiveCount} 題）`;
+    }
   }
 
   function renderHomeMistakeSummary(grade, semester, vMap) {
@@ -1055,10 +1578,11 @@
       row.className = 'history-item';
       const pendingTag = item.pendingCount > 0 ? `<span class="badge badge-purple">待複核 ${item.pendingCount} 題</span>` : '';
       const gsText = getGradeSemLabel(item.grade, item.semester || 1);
+      const scopePart = item.scopeSummary ? `｜${item.scopeSummary}` : '';
       row.innerHTML = `
         <div>
           <strong>${escapeHtml(gsText)}・${escapeHtml(getSubjectName(item.subject))}</strong>
-          <div class="history-meta">${escapeHtml(item.versionSummary || '')}｜${escapeHtml(formatDateTime(item.at))}・共 ${item.totalCount} 題 ${pendingTag}</div>
+          <div class="history-meta">${escapeHtml(item.versionSummary || '')}${escapeHtml(scopePart)}｜${escapeHtml(formatDateTime(item.at))}・共 ${item.totalCount} 題 ${pendingTag}</div>
         </div>
         <div class="history-score">${item.earned} / ${item.max} 分</div>
       `;
@@ -1151,6 +1675,7 @@
   }
 
   async function startNewExam(opts) {
+    const reg = global.EXAM_REGISTRY;
     const grade = Number(opts.grade) || 5;
     const semester = Number(opts.semester) || 1;
     const subject = opts.subject || 'chinese';
@@ -1158,6 +1683,7 @@
     const shuffle = opts.shuffle !== false;
     const locked = Boolean(opts.locked);
     const mistakeMode = Boolean(opts.mistakeMode);
+    const fromPickMode = Boolean(opts.fromPickMode);
 
     let bankKeys = Array.isArray(opts.bankKeys) ? opts.bankKeys.slice() : [];
     let readySubjects = [];
@@ -1185,12 +1711,19 @@
     if (Array.isArray(opts.customIds) && opts.customIds.length > 0) {
       const idSet = new Set(opts.customIds);
       pool = loadedQuestions.filter((q) => idSet.has(q.id));
+    } else if (opts.selectedUnitsByBank && typeof opts.selectedUnitsByBank === 'object') {
+      pool = loadedQuestions.filter((q) => {
+        const bk = reg.makeBankKey(q.grade, q.semester, q.subject, q.publisher);
+        const allowed = opts.selectedUnitsByBank[bk];
+        if (!Array.isArray(allowed)) return false;
+        return allowed.includes(q.unitId);
+      });
     } else {
       pool = loadedQuestions.slice();
     }
 
     if (pool.length === 0) {
-      showToast('此範圍目前沒有可用題目');
+      showToast('⚠️ 目前勾選的單元範圍內沒有可用題目，請至少勾選 1 個有題目的單元');
       return;
     }
 
@@ -1208,11 +1741,9 @@
       answers[q.id] = createDefaultAnswer(q);
     });
 
-    const includedSubjs = readySubjects.length > 0
-      ? readySubjects
-      : Array.from(new Set(pool.map((q) => q.subject)));
-
+    const includedSubjs = Array.from(new Set(pool.map((q) => q.subject)));
     const versionSummary = opts.versionSummary || formatVersionSummary(subject, versionMap, includedSubjs);
+    const scopeSummary = opts.scopeSummary || (mistakeMode ? '錯題重考範圍' : '');
 
     appState.matchPick = {};
     appState.session = {
@@ -1223,8 +1754,11 @@
       versionMap,
       includedSubjects: includedSubjs,
       versionSummary,
+      scopeSummary,
+      selectedUnitsByBank: opts.selectedUnitsByBank || null,
       bankKeys,
       locked,
+      fromPickMode,
       mistakeMode,
       viewMode: 'single',
       currentIndex: 0,
@@ -1253,6 +1787,15 @@
     $('examVersionBadge').textContent = session.subject === 'all'
       ? '已依指定版本出題'
       : getPublisherName(session.versionMap[session.subject], true);
+
+    const scopeBadge = $('examScopeBadge');
+    if (session.scopeSummary) {
+      scopeBadge.textContent = `📌 ${session.scopeSummary}`;
+      scopeBadge.classList.remove('hidden');
+    } else {
+      scopeBadge.classList.add('hidden');
+    }
+
     $('examMistakeModeBadge').classList.toggle('hidden', !session.mistakeMode);
 
     const detailBar = $('examVersionDetailBar');
@@ -1993,8 +2536,10 @@
       subject: session.subject,
       versionMap: session.versionMap,
       versionSummary: session.versionSummary,
+      scopeSummary: session.scopeSummary || '',
       bankKeys: session.bankKeys.slice(),
       locked: session.locked,
+      fromPickMode: Boolean(session.fromPickMode),
       mistakeMode: session.mistakeMode,
       questionIds: session.questionIds.slice(),
       answers: session.answers,
@@ -2011,6 +2556,7 @@
   }
 
   function computeResultStats(result) {
+    const reg = global.EXAM_REGISTRY;
     let earned = 0;
     let maxPoints = 0;
     let autoTotal = 0;
@@ -2021,6 +2567,8 @@
     let pendingCount = 0;
     let wrongOrUnansweredCount = 0;
     const byType = {};
+    const byUnitMap = {};
+    const byUnitOrder = [];
 
     result.questionIds.forEach((id) => {
       const q = appState.questionMap.get(id);
@@ -2035,28 +2583,67 @@
       }
       byType[q.type].total += 1;
 
+      const bk = reg.makeBankKey(q.grade, q.semester, q.subject, q.publisher);
+      const uMeta = q.unitId ? reg.getUnitMeta(bk, q.unitId) : null;
+      const uKey = `${q.subject}|${q.unitId || q.unit || 'unknown'}`;
+      if (!byUnitMap[uKey]) {
+        const baseLabel = uMeta ? uMeta.label : (q.unit || '未分類單元');
+        const displayLabel = result.subject === 'all'
+          ? `${getSubjectName(q.subject)}・${baseLabel}`
+          : baseLabel;
+        byUnitMap[uKey] = {
+          key: uKey,
+          subject: q.subject,
+          unitId: q.unitId || '',
+          label: displayLabel,
+          total: 0,
+          gradedCount: 0,
+          correct: 0,
+          partial: 0,
+          pending: 0,
+          earned: 0,
+          maxPoints: 0
+        };
+        byUnitOrder.push(uKey);
+      }
+      const uStat = byUnitMap[uKey];
+      uStat.total += 1;
+      uStat.earned += gr.earned || 0;
+      uStat.maxPoints += gr.maxPoints || 0;
+
       if (q.type === 'open') {
         openTotal += 1;
         if (gr.status === 'pending') {
           pendingCount += 1;
           byType[q.type].pending += 1;
+          uStat.pending += 1;
         } else if (gr.status === 'correct') {
           byType[q.type].correct += 1;
+          uStat.gradedCount += 1;
+          uStat.correct += 1;
+        } else if (gr.status === 'partial') {
+          uStat.gradedCount += 1;
+          uStat.partial += 1;
         } else if (gr.status === 'wrong') {
           wrongOrUnansweredCount += 1;
+          uStat.gradedCount += 1;
         }
       } else {
         autoTotal += 1;
         autoEarned += gr.earned || 0;
         autoMax += gr.maxPoints || 0;
+        uStat.gradedCount += 1;
         if (gr.status === 'correct') {
           autoCorrect += 1;
           byType[q.type].correct += 1;
+          uStat.correct += 1;
         } else {
           wrongOrUnansweredCount += 1;
         }
       }
     });
+
+    const byUnit = byUnitOrder.map((k) => byUnitMap[k]);
 
     return {
       earned: roundScore(earned),
@@ -2068,7 +2655,8 @@
       openTotal,
       pendingCount,
       wrongOrUnansweredCount,
-      byType
+      byType,
+      byUnit
     };
   }
 
@@ -2084,6 +2672,7 @@
       semester: appState.result.semester,
       subject: appState.result.subject,
       versionSummary: appState.result.versionSummary,
+      scopeSummary: appState.result.scopeSummary || '',
       earned: stats.earned,
       max: stats.maxPoints,
       pendingCount: stats.pendingCount,
@@ -2113,6 +2702,30 @@
     const pendingBadge = stats.pendingCount > 0
       ? `<span class="badge badge-purple">📝 待家長複核 ${stats.pendingCount} 題</span>`
       : (stats.openTotal > 0 ? '<span class="badge badge-success">✓ 開放題已全部複核</span>' : '');
+    const scopeBadgeHtml = result.scopeSummary
+      ? `<span class="badge badge-scope">📌 ${escapeHtml(result.scopeSummary)}</span>`
+      : '';
+
+    let unitAccHtml = '';
+    stats.byUnit.forEach((u) => {
+      let cls = 'acc-mid';
+      let valText = '';
+      if (u.gradedCount === 0 && u.pending > 0) {
+        cls = 'acc-pending';
+        valText = `待家長複核 ${u.pending} / ${u.total} 題`;
+      } else {
+        const rate = u.gradedCount > 0 ? Math.round((u.correct / u.gradedCount) * 100) : 0;
+        cls = rate >= 80 ? 'acc-high' : (rate >= 50 ? 'acc-mid' : 'acc-low');
+        const pendNote = u.pending > 0 ? `（另有 ${u.pending} 題待複核）` : '';
+        valText = `${u.correct} / ${u.gradedCount} 題正確（${rate}%）${pendNote}`;
+      }
+      unitAccHtml += `
+        <div class="unit-acc-item ${cls}">
+          <span class="unit-acc-name">${escapeHtml(u.label)}</span>
+          <span class="unit-acc-val">${escapeHtml(valText)}</span>
+        </div>
+      `;
+    });
 
     let typeAccHtml = '';
     Object.keys(stats.byType).forEach((typeKey) => {
@@ -2138,12 +2751,16 @@
             <span class="score-max">/ ${stats.maxPoints} 分（得分率 ${pct}%）</span>
           </div>
           <div class="score-breakdown-pills">
+            ${scopeBadgeHtml}
             <span class="badge badge-primary">🤖 自動計分：${stats.autoCorrect} / ${stats.autoTotal} 題（得 ${stats.autoEarned} / ${stats.autoMax} 分）</span>
             ${pendingBadge}
             <span class="badge badge-danger">❌ 錯題與未寫：${stats.wrongOrUnansweredCount} 題</span>
           </div>
         </div>
       </div>
+      <div class="result-stats-section-title">📊 各單元正確率統計（一眼找出待加強單元）</div>
+      <div class="unit-accuracy-grid">${unitAccHtml}</div>
+      <div class="result-stats-section-title">📋 各題型表現</div>
       <div class="type-accuracy-grid">${typeAccHtml}</div>
     `;
 
@@ -2151,6 +2768,7 @@
     $('tabCountWrong').textContent = String(stats.wrongOrUnansweredCount);
     $('tabCountPending').textContent = String(stats.pendingCount);
     $('btnRetryWrong').classList.toggle('hidden', stats.wrongOrUnansweredCount === 0);
+    $('btnResultRepick').classList.toggle('hidden', !(result.fromPickMode && appState.pickContext));
 
     document.querySelectorAll('#resultFilterTabs .filter-tab').forEach((tab) => {
       const active = tab.dataset.filter === appState.resultFilter;
@@ -2441,17 +3059,31 @@
     const stats = computeResultStats(result);
     const pct = stats.maxPoints > 0 ? Math.round((stats.earned / stats.maxPoints) * 100) : 0;
     const gsLabel = getGradeSemLabel(result.grade, result.semester || 1);
+    const scopeLine = result.scopeSummary ? `單元範圍：${result.scopeSummary}` : '';
 
     const lines = [
       '【南陽國小平板測驗成績摘要】',
-      `範圍：${gsLabel} ${getSubjectName(result.subject)}（${result.versionSummary}）`,
+      `科目版本：${gsLabel} ${getSubjectName(result.subject)}（${result.versionSummary}）`
+    ];
+    if (scopeLine) lines.push(scopeLine);
+    lines.push(
       `時間：${formatDateTime(result.submittedAt)}`,
       `總分：${stats.earned} / ${stats.maxPoints} 分（得分率 ${pct}%）`,
       `自動計分：${stats.autoCorrect} / ${stats.autoTotal} 題正確（${stats.autoEarned} / ${stats.autoMax} 分）`,
       `開放題複核：${stats.pendingCount > 0 ? `尚有 ${stats.pendingCount} 題待家長複核` : (stats.openTotal > 0 ? '已全部複核完成' : '本次無開放題')}`,
       `錯題與未寫：${stats.wrongOrUnansweredCount} 題`,
-      '各題型表現：'
-    ];
+      '各單元正確率：'
+    );
+    stats.byUnit.forEach((u) => {
+      if (u.gradedCount === 0 && u.pending > 0) {
+        lines.push(`- ${u.label}：待複核 ${u.pending}/${u.total} 題`);
+      } else {
+        const rate = u.gradedCount > 0 ? Math.round((u.correct / u.gradedCount) * 100) : 0;
+        const pendNote = u.pending > 0 ? `（另有 ${u.pending} 題待複核）` : '';
+        lines.push(`- ${u.label}：${u.correct}/${u.gradedCount} 題正確（${rate}%）${pendNote}`);
+      }
+    });
+    lines.push('各題型表現：');
     Object.keys(stats.byType).forEach((tk) => {
       const t = stats.byType[tk];
       const lbl = global.EXAM_REGISTRY.questionTypeLabels[tk] || tk;
@@ -2550,7 +3182,7 @@
     });
   }
 
-  /* ==================== 剪貼簿複製工具 ==================== */
+  /* ==================== 剪貼簿複製與系統分享工具 ==================== */
   async function copyTextToClipboard(text, successMsg) {
     try {
       if (navigator.clipboard && navigator.clipboard.writeText) {
@@ -2576,7 +3208,93 @@
     document.body.removeChild(ta);
   }
 
-  /* ==================== URL 派卷連結解析（支援單科 v 與五科綜合 vm） ==================== */
+  async function shareDispatchLink(mode) {
+    const d = appState.dispatcher;
+    const vMap = getVersionMapFor(d.grade, d.semester);
+    appState.sharePreviewMode = mode;
+    updateSharePreviewUI();
+
+    const summary = buildSelectionSummary(d.grade, d.semester, d.subject, vMap);
+    if (mode === 'lock' && summary.selectedQuestionCount === 0) {
+      showToast('⚠️ 請先勾選至少 1 個有題目的單元，再分享鎖定範圍連結');
+      return;
+    }
+
+    const url = buildShareUrl(mode);
+    const gsText = getGradeSemLabel(d.grade, d.semester);
+    const verText = d.subject === 'all' ? '五科綜合' : `${getSubjectName(d.subject)}（${getPublisherName(vMap[d.subject], true)}）`;
+    const shareTitle = mode === 'pick'
+      ? `南陽國小 ${gsText} ${verText}（自選單元測驗）`
+      : `南陽國小 ${gsText} ${verText}（${summary.scopeSummary}）`;
+    const shareText = mode === 'pick'
+      ? `請點開連結，自己打勾這次要練習的 ${gsText} ${verText} 單元後開始作答：`
+      : `請點開連結完成 ${gsText} ${verText}（${summary.scopeSummary}）測驗：`;
+
+    if (typeof navigator.share === 'function') {
+      try {
+        await navigator.share({ title: shareTitle, text: shareText, url });
+        return;
+      } catch (err) {
+        if (err && err.name === 'AbortError') {
+          return;
+        }
+        // 非手動取消則退回剪貼簿複製
+      }
+    }
+
+    const copyMsg = mode === 'pick'
+      ? '🔗 已複製「孩子自選單元（pick=1）」派卷連結！'
+      : '🔒 已複製「鎖定目前勾選範圍（lock=1）」派卷連結！';
+    await copyTextToClipboard(url, copyMsg);
+  }
+
+  /* ==================== URL 雙模式派卷連結解析（模式 A: pick=1｜模式 B: lock=1&units/period） ==================== */
+  function resolveLockedUnitsFromUrl(grade, semester, subject, versionMap, periodParam, unitsParam) {
+    const reg = global.EXAM_REGISTRY;
+    const info = resolveDispatchBanks(grade, semester, subject, versionMap);
+    const byBank = {};
+
+    if (unitsParam) {
+      if (subject !== 'all' && info.bankKeys.length === 1) {
+        const bk = info.bankKeys[0];
+        const selectableSet = new Set(getSelectableUnitIdsForBank(bk));
+        const requested = unitsParam.split(',').map((s) => s.trim()).filter((id) => selectableSet.has(id));
+        byBank[bk] = Array.from(new Set(requested));
+        return byBank;
+      }
+      // 五科綜合格式：math:u6.u7,science:u3.u4
+      const mapBySubj = {};
+      unitsParam.split(',').forEach((entry) => {
+        const parts = entry.split(':');
+        if (parts.length === 2) {
+          const sKey = parts[0].trim();
+          const uList = parts[1].split('.').map((x) => x.trim()).filter(Boolean);
+          mapBySubj[sKey] = uList;
+        }
+      });
+      info.readySubjects.forEach((sKey) => {
+        const bk = reg.makeBankKey(grade, semester, sKey, versionMap[sKey]);
+        const selectableSet = new Set(getSelectableUnitIdsForBank(bk));
+        const req = mapBySubj[sKey] || [];
+        byBank[bk] = Array.from(new Set(req.filter((id) => selectableSet.has(id))));
+      });
+      return byBank;
+    }
+
+    if (periodParam === 'midterm' || periodParam === 'final') {
+      info.bankKeys.forEach((bk) => {
+        byBank[bk] = getSelectableUnitIdsForBank(bk, periodParam);
+      });
+      return byBank;
+    }
+
+    // 未指定 units 與 period 時，向下相容全冊範圍
+    info.bankKeys.forEach((bk) => {
+      byBank[bk] = getSelectableUnitIdsForBank(bk);
+    });
+    return byBank;
+  }
+
   function parseUrlDispatch() {
     const reg = global.EXAM_REGISTRY;
     const params = new URLSearchParams(global.location.search);
@@ -2618,14 +3336,30 @@
     const nRaw = params.get('n') || 'all';
     const count = nRaw === 'all' ? 'all' : Math.max(1, parseInt(nRaw, 10) || 10);
     const shuffle = params.get('shuffle') !== '0';
-    const locked = params.get('lock') === '1';
+    const isPickMode = params.get('pick') === '1';
+    const locked = isPickMode || params.get('lock') === '1';
+    const periodParam = (params.get('period') || '').trim().toLowerCase();
+    const unitsParam = (params.get('units') || '').trim();
 
     const vmSig = subject === 'all'
       ? reg.subjectOrder.map((s) => `${s}:${versionMap[s]}`).join(',')
       : `${subject}:${versionMap[subject]}`;
-    const dispatchSig = `${grade}|${semester}|${subject}|${vmSig}|${count}|${shuffle ? 1 : 0}|${locked ? 1 : 0}`;
+    const modeTag = isPickMode ? 'pick' : (locked ? 'lock' : 'open');
+    const dispatchSig = `${modeTag}|${grade}|${semester}|${subject}|${vmSig}|${periodParam}|${unitsParam}|${count}|${shuffle ? 1 : 0}`;
 
-    return { grade, semester, subject, versionMap, count, shuffle, locked, dispatchSig };
+    return {
+      mode: isPickMode ? 'pick' : 'lock',
+      grade,
+      semester,
+      subject,
+      versionMap,
+      count,
+      shuffle,
+      locked,
+      periodParam,
+      unitsParam,
+      dispatchSig
+    };
   }
 
   /* ==================== 事件綁定與啟動 ==================== */
@@ -2640,17 +3374,34 @@
     $('chkShuffle').addEventListener('change', (ev) => {
       appState.dispatcher.shuffle = ev.target.checked;
       saveDispatcherPrefs();
-      $('shareUrlPreview').textContent = buildShareUrl();
+      updateSharePreviewUI();
+    });
+
+    $('btnPreviewPickMode').addEventListener('click', () => {
+      appState.sharePreviewMode = 'pick';
+      renderHomeView();
+    });
+
+    $('btnPreviewLockMode').addEventListener('click', () => {
+      appState.sharePreviewMode = 'lock';
+      renderHomeView();
     });
 
     $('btnStartNow').addEventListener('click', () => {
       const d = appState.dispatcher;
       const vMap = getVersionMapFor(d.grade, d.semester);
+      const summary = buildSelectionSummary(d.grade, d.semester, d.subject, vMap);
+      if (summary.selectedQuestionCount === 0) {
+        showToast('⚠️ 請至少勾選 1 個有題目的單元才能開始測驗');
+        return;
+      }
       startNewExam({
         grade: d.grade,
         semester: d.semester,
         subject: d.subject,
         versionMap: vMap,
+        selectedUnitsByBank: summary.selectedUnitsByBank,
+        scopeSummary: summary.scopeSummary,
         count: d.count,
         shuffle: d.shuffle,
         locked: false
@@ -2658,24 +3409,42 @@
     });
 
     $('btnCopyLink').addEventListener('click', () => {
-      copyTextToClipboard(buildShareUrl(), '🔗 已複製帶版本參數的鎖定派卷連結！');
+      const mode = appState.sharePreviewMode || 'pick';
+      const msg = mode === 'pick'
+        ? '🔗 已複製「孩子自選單元（pick=1）」派卷連結！'
+        : '🔒 已複製「鎖定目前勾選範圍（lock=1）」派卷連結！';
+      copyTextToClipboard(buildShareUrl(mode), msg);
     });
 
-    $('btnNativeShare').addEventListener('click', async () => {
-      const d = appState.dispatcher;
-      const vMap = getVersionMapFor(d.grade, d.semester);
-      const url = buildShareUrl();
-      const gsText = getGradeSemLabel(d.grade, d.semester);
-      const verText = d.subject === 'all' ? '五科綜合' : `${getSubjectName(d.subject)}（${getPublisherName(vMap[d.subject], true)}）`;
-      try {
-        await navigator.share({
-          title: `南陽國小 ${gsText} ${verText} 線上測驗`,
-          text: `請點開連結完成 ${gsText} ${verText} 測驗：`,
-          url
-        });
-      } catch (_err) {
-        // 使用者取消分享
+    $('btnSharePick').addEventListener('click', () => {
+      shareDispatchLink('pick');
+    });
+
+    $('btnShareLock').addEventListener('click', () => {
+      shareDispatchLink('lock');
+    });
+
+    $('btnChildPickStart').addEventListener('click', () => {
+      const p = appState.pickContext;
+      if (!p) return;
+      const summary = buildSelectionSummary(p.grade, p.semester, p.subject, p.versionMap);
+      if (summary.selectedQuestionCount === 0) {
+        showToast('⚠️ 請至少勾選 1 個有題目的單元才能開始作答喔！');
+        return;
       }
+      startNewExam({
+        grade: p.grade,
+        semester: p.semester,
+        subject: p.subject,
+        versionMap: p.versionMap,
+        selectedUnitsByBank: summary.selectedUnitsByBank,
+        scopeSummary: summary.scopeSummary,
+        count: p.count,
+        shuffle: p.shuffle,
+        locked: true,
+        fromPickMode: true,
+        dispatchSig: p.dispatchSig
+      });
     });
 
     $('btnResumeSession').addEventListener('click', async () => {
@@ -2715,6 +3484,7 @@
         versionMap: vMap,
         bankKeys,
         versionSummary: '分版本錯題重考卷',
+        scopeSummary: '累積錯題重考範圍',
         count: 'all',
         shuffle: true,
         locked: false,
@@ -2747,6 +3517,7 @@
         versionSummary: appState.mistakePubFilter === 'all'
           ? '多版本錯題重考卷'
           : `${getPublisherName(appState.mistakePubFilter, true)}錯題重考卷`,
+        scopeSummary: '篩選錯題重考範圍',
         count: 'all',
         shuffle: true,
         locked: false,
@@ -2840,12 +3611,20 @@
         versionMap: appState.result.versionMap,
         bankKeys: appState.result.bankKeys,
         versionSummary: `${appState.result.versionSummary}（錯題重考）`,
+        scopeSummary: appState.result.scopeSummary ? `${appState.result.scopeSummary}・錯題重考` : '錯題重考',
         count: 'all',
         shuffle: true,
         locked: appState.result.locked,
+        fromPickMode: Boolean(appState.result.fromPickMode),
         mistakeMode: true,
         customIds: wrongIds
       });
+    });
+
+    $('btnResultRepick').addEventListener('click', () => {
+      if (appState.pickContext) {
+        setView('pick');
+      }
     });
 
     $('btnPrintResult').addEventListener('click', () => {
@@ -2860,6 +3639,7 @@
           global.history.replaceState({}, '', global.location.pathname);
         }
       }
+      appState.pickContext = null;
       setView('home');
     });
 
@@ -2915,6 +3695,7 @@
   async function init() {
     const reg = global.EXAM_REGISTRY;
     appState.versionPrefs = safeGetStorage(STORAGE_KEYS.VERSION_PREFS, {});
+    appState.unitPrefs = safeGetStorage(STORAGE_KEYS.UNIT_PREFS, {});
 
     const savedPrefs = safeGetStorage(STORAGE_KEYS.PREFS, null);
     if (savedPrefs && typeof savedPrefs === 'object') {
@@ -2930,7 +3711,7 @@
     bindEvents();
     registerServiceWorker();
 
-    // 檢查是否從家長派卷連結進入
+    // 檢查是否從派卷連結進入（模式 A：pick=1 孩子自選｜模式 B：lock=1 家長鎖定範圍）
     const dispatch = parseUrlDispatch();
     if (dispatch) {
       const info = resolveDispatchBanks(dispatch.grade, dispatch.semester, dispatch.subject, dispatch.versionMap);
@@ -2951,6 +3732,9 @@
         Array.isArray(savedSession.bankKeys) &&
         savedSession.questionIds.length > 0
       ) {
+        if (dispatch.mode === 'pick') {
+          appState.pickContext = dispatch;
+        }
         try {
           await loadBanks(savedSession.bankKeys);
           appState.session = savedSession;
@@ -2959,11 +3743,44 @@
           showToast('已自動續寫先前的作答進度');
           return;
         } catch (_err) {
-          // fallback to starting fresh below
+          // fallback below
         }
       }
 
-      await startNewExam(dispatch);
+      if (dispatch.mode === 'pick') {
+        appState.pickContext = dispatch;
+        setView('pick');
+        return;
+      }
+
+      // 模式 B（lock=1）：解析 period 或 units 範圍並直接開考
+      const selectedByBank = resolveLockedUnitsFromUrl(
+        dispatch.grade,
+        dispatch.semester,
+        dispatch.subject,
+        dispatch.versionMap,
+        dispatch.periodParam,
+        dispatch.unitsParam
+      );
+      const summary = buildSelectionSummary(
+        dispatch.grade,
+        dispatch.semester,
+        dispatch.subject,
+        dispatch.versionMap,
+        selectedByBank
+      );
+      if (summary.selectedQuestionCount === 0) {
+        appState.pickContext = dispatch;
+        setView('pick');
+        showToast('⚠️ 派卷連結指定的單元目前尚無題目，已切換為自選單元頁', 4500);
+        return;
+      }
+
+      await startNewExam({
+        ...dispatch,
+        selectedUnitsByBank: summary.selectedUnitsByBank,
+        scopeSummary: summary.scopeSummary
+      });
     } else {
       setView('home');
     }

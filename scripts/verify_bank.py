@@ -18,13 +18,14 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 ALLOWED_TYPES = {"single", "tf", "multi", "fill", "match", "order", "math_work", "open"}
+ALLOWED_PERIODS = {"midterm", "final"}
 SUBJ_ABBR = {"chinese": "ch", "math": "ma", "science": "sc", "social": "so", "english": "en"}
 PUB_ABBR = {"kangxuan": "kx", "hanlin": "hl", "nanyi": "ny"}
 
-# 五上不超綱防呆關鍵字（避免混入五下單元）
-FORBIDDEN_G5_S1_SOCIAL = ["史前", "荷西", "荷蘭", "鄭成功", "鄭氏", "清領", "日治", "熱蘭遮", "八堡圳", "嘉南大圳", "瑠公圳", "孔廟"]
+# 五上 108 課綱不超綱防呆關鍵字（避免混入五下或舊課綱單元）
+FORBIDDEN_G5_S1_SOCIAL = ["清領", "清帝國", "日治", "日據", "八堡圳", "嘉南大圳", "瑠公圳", "總督府", "二二八", "十大建設", "牡丹社", "劉銘傳"]
 FORBIDDEN_G5_S1_MATH = ["表面積", "容積", "百分率", "打折", "打八折", "立方公尺"]
-FORBIDDEN_G5_S1_SCIENCE = ["燃燒三要素", "生鏽", "二氧化碳", "石膏", "樂器", "吉他弦"]
+FORBIDDEN_G5_S1_SCIENCE = ["酸鹼", "石蕊試紙", "紫色高麗菜", "摩擦力", "彈簧秤", "營養器官", "種子傳播"]
 
 errors = []
 
@@ -125,11 +126,11 @@ process.stdout.write(JSON.stringify({
         return None, None, None
 
 
-def validate_question(q: dict, meta: dict, bank_key: str) -> None:
+def validate_question(q: dict, meta: dict, bank_key: str, unit_map: dict) -> None:
     qid = q.get("id")
     prefix = f"[{bank_key}:{qid}]"
 
-    required_common = ["id", "grade", "semester", "subject", "publisher", "unit", "type", "q", "exp", "points"]
+    required_common = ["id", "grade", "semester", "subject", "publisher", "unitId", "examPeriod", "unit", "type", "q", "exp", "points"]
     for field in required_common:
         if field not in q or q[field] is None or (isinstance(q[field], str) and q[field].strip() == ""):
             add_error(f"{prefix} 缺少或空白共通欄位：{field}")
@@ -137,6 +138,17 @@ def validate_question(q: dict, meta: dict, bank_key: str) -> None:
     for field in ("grade", "semester", "subject", "publisher"):
         if q.get(field) != meta.get(field):
             add_error(f"{prefix} {field} 應為 {meta.get(field)}，實際為 {q.get(field)}")
+
+    unit_id = q.get("unitId")
+    exam_period = q.get("examPeriod")
+    if exam_period not in ALLOWED_PERIODS:
+        add_error(f"{prefix} examPeriod 必須為 'midterm' 或 'final'，目前為 {exam_period}")
+    if unit_id not in unit_map:
+        add_error(f"{prefix} unitId '{unit_id}' 未定義於 registry.js 的 {bank_key}.units 中")
+    else:
+        expected_period = unit_map[unit_id].get("period")
+        if exam_period in ALLOWED_PERIODS and exam_period != expected_period:
+            add_error(f"{prefix} examPeriod ({exam_period}) 與 registry.js 單元 '{unit_id}' 所屬期別 ({expected_period}) 不符")
 
     expected_id_prefix = f"g{meta['grade']}_s{meta['semester']}_{SUBJ_ABBR[meta['subject']]}_{PUB_ABBR[meta['publisher']]}_"
     if not isinstance(qid, str) or not qid.startswith(expected_id_prefix):
@@ -146,13 +158,13 @@ def validate_question(q: dict, meta: dict, bank_key: str) -> None:
     if not isinstance(points, (int, float)) or points <= 0:
         add_error(f"{prefix} points 必須為正數，目前為 {points}")
 
-    # 五上超綱防呆檢核
+    # 五上 108 課綱超綱防呆檢核
     combined_text = f"{q.get('unit', '')} {q.get('q', '')} {q.get('exp', '')}"
     if meta["grade"] == 5 and meta["semester"] == 1:
         if meta["subject"] == "social":
             for kw in FORBIDDEN_G5_S1_SOCIAL:
                 if kw in combined_text:
-                    add_error(f"{prefix} 五上社會疑含五下臺灣史超綱關鍵字：「{kw}」")
+                    add_error(f"{prefix} 五上社會疑含五下超綱關鍵字：「{kw}」")
         elif meta["subject"] == "math":
             for kw in FORBIDDEN_G5_S1_MATH:
                 if kw in combined_text:
@@ -160,7 +172,7 @@ def validate_question(q: dict, meta: dict, bank_key: str) -> None:
         elif meta["subject"] == "science":
             for kw in FORBIDDEN_G5_S1_SCIENCE:
                 if kw in combined_text:
-                    add_error(f"{prefix} 五上自然疑含五下超綱關鍵字：「{kw}」")
+                    add_error(f"{prefix} 五上自然疑含舊課綱／五下超綱關鍵字：「{kw}」")
 
     qtype = q.get("type")
     if qtype not in ALLOWED_TYPES:
@@ -311,6 +323,8 @@ def check_security_and_integration(bank_files: list[Path], available_banks: dict
                 add_error(f"localStorage 鍵名須以 nyes_exam_ 開頭：{kv}")
         if "nyes_exam_version_prefs" not in vals:
             add_error("STORAGE_KEYS 缺少版本偏好鍵名 nyes_exam_version_prefs")
+        if "nyes_exam_unit_prefs" not in vals:
+            add_error("STORAGE_KEYS 缺少單元勾選記憶鍵名 nyes_exam_unit_prefs")
 
     # 檢查 sw.js Network-First、版本號、所有快取資源存在且涵蓋全部已建置題庫
     sw_text = (ROOT / "sw.js").read_text(encoding="utf-8")
@@ -328,7 +342,7 @@ def check_security_and_integration(bank_files: list[Path], available_banks: dict
 
 
 def main() -> int:
-    print("=== 南陽國小多元題型平板測驗系統（版本解耦架構）— 自動化驗收開始 ===")
+    print("=== 南陽國小多元題型平板測驗系統（版本解耦＋單元範圍架構）— 自動化驗收開始 ===")
     bank_files = discover_bank_files()
     if not bank_files:
         add_error("data/ 底下未找到任何題庫檔")
@@ -362,6 +376,7 @@ def main() -> int:
     total_questions = 0
     global_type_counts = {t: 0 for t in ALLOWED_TYPES}
     g5_s1_types = set()
+    period_summary = {}
 
     for bank_key, meta in sorted(available_banks.items()):
         expected_key = f"g{meta['grade']}_s{meta['semester']}_{meta['subject']}_{meta['publisher']}"
@@ -372,6 +387,29 @@ def main() -> int:
         if meta.get("file") != expected_file:
             add_error(f"{bank_key} 檔案路徑不符規範：{meta.get('file')}（應為 {expected_file}）")
 
+        units_list = meta.get("units")
+        unit_map = {}
+        if not isinstance(units_list, list) or len(units_list) == 0:
+            add_error(f"{bank_key} 缺少 units 單元目錄定義")
+        else:
+            for u in units_list:
+                if not isinstance(u, dict):
+                    add_error(f"{bank_key} units 含非物件項目")
+                    continue
+                uid = u.get("id")
+                ulabel = u.get("label")
+                uperiod = u.get("period")
+                if not isinstance(uid, str) or not uid.strip():
+                    add_error(f"{bank_key} units 含空白 id")
+                    continue
+                if uid in unit_map:
+                    add_error(f"{bank_key} units 含重複 id：{uid}")
+                if not isinstance(ulabel, str) or not ulabel.strip():
+                    add_error(f"{bank_key} units[{uid}] 缺少 label")
+                if uperiod not in ALLOWED_PERIODS:
+                    add_error(f"{bank_key} units[{uid}] period 必須為 midterm 或 final，目前為 {uperiod}")
+                unit_map[uid] = u
+
         qlist = bank.get(bank_key)
         if not isinstance(qlist, list):
             add_error(f"window.EXAM_BANK['{bank_key}'] 未正確掛載為陣列")
@@ -381,9 +419,11 @@ def main() -> int:
             add_error(f"{bank_key} 註冊題數（{meta.get('count')}）與實際題數（{len(qlist)}）不符")
 
         tts_count = 0
+        actual_unit_counts = {uid: 0 for uid in unit_map}
+        bank_period_counts = {"midterm": 0, "final": 0}
         for q in qlist:
             total_questions += 1
-            validate_question(q, meta, bank_key)
+            validate_question(q, meta, bank_key, unit_map)
             qid = q.get("id")
             if qid in seen_ids:
                 add_error(f"題目 ID 重複：{qid}（{seen_ids[qid]} 與 {bank_key}）")
@@ -396,6 +436,13 @@ def main() -> int:
             else:
                 seen_stems[stem_norm] = qid
 
+            uid = q.get("unitId")
+            if uid in actual_unit_counts:
+                actual_unit_counts[uid] += 1
+            ep = q.get("examPeriod")
+            if ep in bank_period_counts:
+                bank_period_counts[ep] += 1
+
             qt = q.get("type")
             if qt in ALLOWED_TYPES:
                 global_type_counts[qt] += 1
@@ -403,6 +450,14 @@ def main() -> int:
                     g5_s1_types.add(qt)
             if q.get("tts"):
                 tts_count += 1
+
+        period_summary[bank_key] = bank_period_counts
+        if bank_period_counts["midterm"] == 0 or bank_period_counts["final"] == 0:
+            add_error(f"{bank_key} 期中（{bank_period_counts['midterm']} 題）與期末（{bank_period_counts['final']} 題）皆須至少有 1 題示範題")
+
+        for uid, u in unit_map.items():
+            if "count" in u and u["count"] != actual_unit_counts[uid]:
+                add_error(f"{bank_key} registry.js 單元 '{uid}' 註冊題數（{u['count']}）與實際題數（{actual_unit_counts[uid]}）不符")
 
         if meta["subject"] == "english" and tts_count < 4:
             add_error(f"{bank_key} 英語科含 tts 朗讀題數過少（目前 {tts_count} 題）")
@@ -419,7 +474,8 @@ def main() -> int:
 
     print(f"已驗證版本題庫檔：{len(available_banks)} 份｜累計總題數：{total_questions} 題")
     for bk, m in sorted(available_banks.items()):
-        print(f"  - {bk:28s} ({m['count']:2d} 題) -> {m['file']}")
+        pc = period_summary.get(bk, {"midterm": 0, "final": 0})
+        print(f"  - {bk:28s} ({m['count']:2d} 題｜期中 {pc['midterm']:2d} / 期末 {pc['final']:2d}) -> {m['file']}")
     print("8 種題型分布統計：")
     for t in sorted(global_type_counts):
         print(f"  - {t:10s}: {global_type_counts[t]} 題")
@@ -430,7 +486,7 @@ def main() -> int:
             print(f"  [FAIL] {e}")
         return 1
 
-    print("\n=== ALL PASS：版本對齊、8 種題型、動態載入、不超綱防呆、零 CDN、相對路徑與零個資檢核全數通過！ ===")
+    print("\n=== ALL PASS：版本對齊、單元目錄與期中期末校驗、8 種題型、動態載入、不超綱防呆、零 CDN、相對路徑與零個資檢核全數通過！ ===")
     return 0
 
 
