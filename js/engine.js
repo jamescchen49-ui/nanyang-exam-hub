@@ -1,40 +1,45 @@
 /* ==========================================================================
-   臺中市豐原區南陽國小 三～五年級多元題型平板測驗系統 — 核心測驗引擎
-   純原生 ES6+、零外部框架／CDN、localStorage 前綴統一為 nyes_exam_
+   臺中市豐原區南陽國小 三～五年級多元題型平板測驗系統 — 核心測驗引擎（版本解耦版）
+   純原生 ES6+、零外部框架／CDN、動態按需載入版本題庫、localStorage 前綴 nyes_exam_
    ========================================================================== */
 (function (global) {
   'use strict';
 
   const STORAGE_KEYS = {
+    VERSION_PREFS: 'nyes_exam_version_prefs',
+    PREFS: 'nyes_exam_prefs',
     ACTIVE_SESSION: 'nyes_exam_active_session',
     LAST_RESULT: 'nyes_exam_last_result',
     HISTORY: 'nyes_exam_history',
-    PREFS: 'nyes_exam_prefs',
-    MISTAKES_PREFIX: 'nyes_exam_mistakes_g'
+    MISTAKES_PREFIX: 'nyes_exam_mistakes_'
   };
 
   const INK_COLORS = ['#0f172a', '#1d4ed8', '#dc2626'];
   const CANVAS_VW = 800;
   const CANVAS_VH = 420;
-  const POINT_MIN_DIST_SQ = 9; // 虛擬畫布至少移動 3 單位才記點，避免觸控筆高頻點位撐爆容量
+  const POINT_MIN_DIST_SQ = 9; // 虛擬畫布至少移動 3 單位才記點，避免觸控筆高頻取樣撐爆容量
   const COUNT_OPTIONS = [10, 20, 50, 100, 'all'];
   const LETTERS = ['A', 'B', 'C', 'D', 'E', 'F'];
 
   const appState = {
     dispatcher: {
-      grade: 3,
+      grade: 5,
+      semester: 1,
       subject: 'chinese',
       count: 10,
       shuffle: true
     },
+    versionPrefs: {},    // { g5_s1: { chinese: 'nanyi', math: 'kangxuan', ... } }
     currentView: 'home', // 'home' | 'exam' | 'result' | 'mistakes'
     session: null,       // 進行中的測驗狀態
-    result: null,        // 交卷後的成績與複核狀態
+    result: null,        // 交卷後的成績與家長複核狀態
     resultFilter: 'all', // 'all' | 'wrong' | 'pending'
-    mistakeFilter: 'all',
+    mistakePubFilter: 'all',
+    mistakeSubjFilter: 'all',
     matchPick: {},       // { [qId]: { side: 'left'|'right', idx: number } }
-    canvasRedraws: [],   // 記錄當前畫面的畫布重繪函式，避免視窗縮放重建 DOM 導致鍵盤收起
+    canvasRedraws: [],   // 記錄當前畫面畫布重繪函式，避免鍵盤彈出重建 DOM 失焦
     questionMap: new Map(),
+    bankLoadPromises: {},
     toastTimer: null,
     confirmResolve: null
   };
@@ -82,6 +87,18 @@
       .replace(/'/g, '&#39;');
   }
 
+  function showLoading(text) {
+    const overlay = $('loadingOverlay');
+    if (!overlay) return;
+    $('loadingText').textContent = text || '正在載入指定版本題庫…';
+    overlay.classList.remove('hidden');
+  }
+
+  function hideLoading() {
+    const overlay = $('loadingOverlay');
+    if (overlay) overlay.classList.add('hidden');
+  }
+
   function showToast(msg, duration) {
     const el = $('toast');
     if (!el) return;
@@ -90,7 +107,7 @@
     if (appState.toastTimer) clearTimeout(appState.toastTimer);
     appState.toastTimer = setTimeout(() => {
       el.classList.add('hidden');
-    }, duration || 2800);
+    }, duration || 3000);
   }
 
   function showConfirm(title, message, okText) {
@@ -139,100 +156,255 @@
     return Math.round(num * 10) / 10;
   }
 
-  /* ==================== 題庫載入與查詢 ==================== */
-  function buildQuestionIndex() {
-    appState.questionMap.clear();
-    const reg = global.EXAM_REGISTRY;
-    const bank = global.EXAM_BANK || {};
-    if (!reg) return;
-
-    [3, 4, 5].forEach((grade) => {
-      const gradeCfg = reg.grades[grade];
-      if (!gradeCfg) return;
-      reg.subjectOrder.forEach((subj) => {
-        const meta = gradeCfg.subjects[subj];
-        if (!meta) return;
-        const list = bank[meta.bankKey];
-        if (Array.isArray(list)) {
-          list.forEach((q) => {
-            appState.questionMap.set(q.id, q);
-          });
-        }
-      });
-    });
+  /* ==================== 版本與名稱輔助工具 ==================== */
+  function getGradeSemKey(grade, semester) {
+    return `g${grade}_s${semester}`;
   }
 
-  function getQuestionsFor(grade, subject) {
+  function getGradeSemLabel(grade, semester) {
     const reg = global.EXAM_REGISTRY;
-    const bank = global.EXAM_BANK || {};
-    const gradeCfg = reg.grades[grade];
-    if (!gradeCfg) return [];
-
-    if (subject === 'all') {
-      const merged = [];
-      reg.subjectOrder.forEach((subj) => {
-        const key = gradeCfg.subjects[subj].bankKey;
-        if (Array.isArray(bank[key])) {
-          merged.push.apply(merged, bank[key]);
-        }
-      });
-      return merged;
-    }
-
-    const meta = gradeCfg.subjects[subject];
-    if (!meta) return [];
-    return Array.isArray(bank[meta.bankKey]) ? bank[meta.bankKey].slice() : [];
+    const gLbl = (reg.grades[grade] && reg.grades[grade].label) || `${grade}年級`;
+    const sLbl = (reg.semesters[semester] && reg.semesters[semester].label) || `第${semester}學期`;
+    return `${gLbl}${sLbl}`;
   }
 
-  function getSubjectDisplayName(subject) {
+  function getSubjectName(subject) {
     if (subject === 'all') return '五科綜合';
     const info = global.EXAM_REGISTRY.subjects[subject];
     return info ? info.name : subject;
   }
 
-  function getVersionLabel(grade, subject) {
-    const gradeCfg = global.EXAM_REGISTRY.grades[grade];
-    if (!gradeCfg) return '';
-    if (subject === 'all') {
-      return grade === 3 ? '康軒／翰林／南一整合' : '108 課綱通用（待核對版本）';
+  function getPublisherName(pubId, withSuffix) {
+    const info = global.EXAM_REGISTRY.publishers[pubId];
+    if (!info) return pubId || '';
+    return withSuffix ? info.label : info.name;
+  }
+
+  function getDefaultVersionsFor(grade, semester) {
+    const reg = global.EXAM_REGISTRY;
+    const gsKey = getGradeSemKey(grade, semester);
+    const base = reg.defaultVersions[gsKey] || {};
+    const out = {};
+    reg.subjectOrder.forEach((subj) => {
+      out[subj] = base[subj] || reg.publisherOrder[0];
+    });
+    return out;
+  }
+
+  function getVersionMapFor(grade, semester) {
+    const reg = global.EXAM_REGISTRY;
+    const gsKey = getGradeSemKey(grade, semester);
+    const defaults = getDefaultVersionsFor(grade, semester);
+    const saved = appState.versionPrefs[gsKey] || {};
+    const out = {};
+    reg.subjectOrder.forEach((subj) => {
+      const candidate = saved[subj];
+      out[subj] = (candidate && reg.publishers[candidate]) ? candidate : defaults[subj];
+    });
+    return out;
+  }
+
+  function setSubjectVersionPref(grade, semester, subject, publisher) {
+    const reg = global.EXAM_REGISTRY;
+    if (!reg.publishers[publisher]) return;
+    const gsKey = getGradeSemKey(grade, semester);
+    if (!appState.versionPrefs[gsKey]) {
+      appState.versionPrefs[gsKey] = getDefaultVersionsFor(grade, semester);
     }
-    const meta = gradeCfg.subjects[subject];
-    return meta ? meta.publisher : '';
+    appState.versionPrefs[gsKey][subject] = publisher;
+    safeSetStorage(STORAGE_KEYS.VERSION_PREFS, appState.versionPrefs);
   }
 
-  /* ==================== 錯題本管理 ==================== */
-  function getMistakeKey(grade) {
-    return `${STORAGE_KEYS.MISTAKES_PREFIX}${grade}`;
+  function resetVersionsFor(grade, semester) {
+    const gsKey = getGradeSemKey(grade, semester);
+    appState.versionPrefs[gsKey] = getDefaultVersionsFor(grade, semester);
+    safeSetStorage(STORAGE_KEYS.VERSION_PREFS, appState.versionPrefs);
   }
 
-  function getMistakeBook(grade) {
-    return safeGetStorage(getMistakeKey(grade), {});
+  function formatVersionSummary(subject, versionMap, includedSubjects) {
+    const reg = global.EXAM_REGISTRY;
+    if (subject !== 'all') {
+      return getPublisherName(versionMap[subject], true);
+    }
+    const list = Array.isArray(includedSubjects) && includedSubjects.length > 0
+      ? includedSubjects
+      : reg.subjectOrder;
+    return list
+      .map((s) => `${reg.subjects[s].short}：${getPublisherName(versionMap[s], false)}`)
+      .join('／');
   }
 
-  function saveMistakeBook(grade, book) {
-    safeSetStorage(getMistakeKey(grade), book);
+  /* ==================== 動態按需載入題庫引擎 ==================== */
+  function indexLoadedBank(bankKey) {
+    const list = global.EXAM_BANK && global.EXAM_BANK[bankKey];
+    if (!Array.isArray(list)) return [];
+    list.forEach((q) => {
+      if (q && q.id) {
+        appState.questionMap.set(q.id, q);
+      }
+    });
+    return list;
+  }
+
+  function loadBankByKey(bankKey) {
+    const reg = global.EXAM_REGISTRY;
+    const meta = reg.AVAILABLE_BANKS[bankKey];
+    // 嚴格遵守「絕不偷塞他版替代」原則：若該版本未註冊於 AVAILABLE_BANKS，直接回傳空陣列
+    if (!meta) {
+      return Promise.resolve([]);
+    }
+
+    if (global.EXAM_BANK && Array.isArray(global.EXAM_BANK[bankKey])) {
+      return Promise.resolve(indexLoadedBank(bankKey));
+    }
+
+    if (appState.bankLoadPromises[bankKey]) {
+      return appState.bankLoadPromises[bankKey];
+    }
+
+    const promise = new Promise((resolve, reject) => {
+      const script = document.createElement('script');
+      script.src = meta.file;
+      script.async = true;
+      script.dataset.bankKey = bankKey;
+
+      script.onload = () => {
+        if (global.EXAM_BANK && Array.isArray(global.EXAM_BANK[bankKey])) {
+          resolve(indexLoadedBank(bankKey));
+        } else {
+          delete appState.bankLoadPromises[bankKey];
+          reject(new Error(`題庫檔 ${meta.file} 載入後未掛載 ${bankKey}`));
+        }
+      };
+
+      script.onerror = () => {
+        delete appState.bankLoadPromises[bankKey];
+        if (script.parentNode) script.parentNode.removeChild(script);
+        reject(new Error(`無法載入題庫檔 ${meta.file}，請確認網路連線或離線快取狀態`));
+      };
+
+      document.head.appendChild(script);
+    });
+
+    appState.bankLoadPromises[bankKey] = promise;
+    return promise;
+  }
+
+  async function loadBanks(bankKeys) {
+    const uniqueKeys = Array.from(new Set((bankKeys || []).filter(Boolean)));
+    const reg = global.EXAM_REGISTRY;
+    const toFetch = uniqueKeys.filter(
+      (k) => reg.AVAILABLE_BANKS[k] && !(global.EXAM_BANK && Array.isArray(global.EXAM_BANK[k]))
+    );
+
+    if (toFetch.length > 0) {
+      showLoading(`正在載入指定版本題庫（共 ${toFetch.length} 份）…`);
+    }
+
+    try {
+      const lists = await Promise.all(uniqueKeys.map((k) => loadBankByKey(k)));
+      const merged = [];
+      lists.forEach((arr) => {
+        if (Array.isArray(arr)) merged.push.apply(merged, arr);
+      });
+      return merged;
+    } finally {
+      hideLoading();
+    }
+  }
+
+  function resolveDispatchBanks(grade, semester, subject, versionMap) {
+    const reg = global.EXAM_REGISTRY;
+    if (subject !== 'all') {
+      const pub = versionMap[subject];
+      const key = reg.makeBankKey(grade, semester, subject, pub);
+      const meta = reg.AVAILABLE_BANKS[key] || null;
+      return {
+        bankKeys: meta ? [key] : [],
+        readySubjects: meta ? [subject] : [],
+        missingSubjects: meta ? [] : [subject],
+        totalAvailableCount: meta ? meta.count : 0
+      };
+    }
+
+    const bankKeys = [];
+    const readySubjects = [];
+    const missingSubjects = [];
+    let totalAvailableCount = 0;
+
+    reg.subjectOrder.forEach((subj) => {
+      const pub = versionMap[subj];
+      const key = reg.makeBankKey(grade, semester, subj, pub);
+      const meta = reg.AVAILABLE_BANKS[key];
+      if (meta) {
+        bankKeys.push(key);
+        readySubjects.push(subj);
+        totalAvailableCount += meta.count;
+      } else {
+        missingSubjects.push(subj);
+      }
+    });
+
+    return { bankKeys, readySubjects, missingSubjects, totalAvailableCount };
+  }
+
+  /* ==================== 分年級＋學期＋版本 累積錯題本 ==================== */
+  function getMistakeStorageKey(grade, semester, publisher) {
+    return `${STORAGE_KEYS.MISTAKES_PREFIX}g${grade}_s${semester}_${publisher}`;
+  }
+
+  function getMistakeBook(grade, semester, publisher) {
+    return safeGetStorage(getMistakeStorageKey(grade, semester, publisher), {});
+  }
+
+  function saveMistakeBook(grade, semester, publisher, book) {
+    safeSetStorage(getMistakeStorageKey(grade, semester, publisher), book);
   }
 
   function addMistake(q) {
-    if (!q || !q.id) return;
-    const book = getMistakeBook(q.grade);
+    if (!q || !q.id || !q.publisher) return;
+    const reg = global.EXAM_REGISTRY;
+    const bankKey = reg.makeBankKey(q.grade, q.semester, q.subject, q.publisher);
+    const book = getMistakeBook(q.grade, q.semester, q.publisher);
     const prev = book[q.id];
     book[q.id] = {
       id: q.id,
+      bankKey,
+      grade: q.grade,
+      semester: q.semester,
       subject: q.subject,
+      publisher: q.publisher,
+      unit: q.unit || '',
+      stemPreview: String(q.q || '').slice(0, 80),
       wrongCount: prev ? (prev.wrongCount || 1) + 1 : 1,
       lastWrongAt: Date.now()
     };
-    saveMistakeBook(q.grade, book);
+    saveMistakeBook(q.grade, q.semester, q.publisher, book);
   }
 
   function removeMistake(q) {
-    if (!q || !q.id) return;
-    const book = getMistakeBook(q.grade);
+    if (!q || !q.id || !q.publisher) return;
+    const book = getMistakeBook(q.grade, q.semester, q.publisher);
     if (book[q.id]) {
       delete book[q.id];
-      saveMistakeBook(q.grade, book);
+      saveMistakeBook(q.grade, q.semester, q.publisher, book);
     }
+  }
+
+  function getAllMistakeEntriesForScope(grade, semester, publisherFilter) {
+    const reg = global.EXAM_REGISTRY;
+    const pubs = publisherFilter && publisherFilter !== 'all' ? [publisherFilter] : reg.publisherOrder;
+    const entries = [];
+    pubs.forEach((pub) => {
+      const book = getMistakeBook(grade, semester, pub);
+      Object.values(book).forEach((entry) => {
+        if (entry && entry.id && reg.AVAILABLE_BANKS[entry.bankKey]) {
+          entries.push(entry);
+        }
+      });
+    });
+    entries.sort((a, b) => (b.lastWrongAt || 0) - (a.lastWrongAt || 0));
+    return entries;
   }
 
   /* ==================== 英語離線 TTS 朗讀 ==================== */
@@ -249,7 +421,7 @@
   function speakEnglish(text, rate, btnEl, statusEl, fallbackEl) {
     if (!('speechSynthesis' in global) || typeof global.SpeechSynthesisUtterance === 'undefined') {
       if (fallbackEl) {
-        fallbackEl.textContent = `此裝置不支援瀏覽器離線語音朗讀，請改以文字閱讀：${text}`;
+        fallbackEl.textContent = `此裝置不支援離線語音朗讀，請參考文字提示：${text}`;
         fallbackEl.classList.remove('hidden');
       }
       showToast('此裝置不支援語音合成，已切換文字提示');
@@ -555,36 +727,58 @@
 
     $('lockBadge').classList.toggle('hidden', !isLocked);
 
-    // 鎖定作答模式（lock=1）下於作答期間完全隱藏「回首頁」按鈕
+    // lock=1 時作答與檢討期間隱藏回首頁與版本切換入口
     const showHomeBtn = viewName === 'mistakes' || (viewName === 'exam' && !isLocked) || (viewName === 'result' && !isLocked);
     $('btnHome').classList.toggle('hidden', !showHomeBtn);
     $('btnViewMode').classList.toggle('hidden', viewName !== 'exam');
 
     if (viewName === 'home') {
       $('topBarTitle').textContent = '南陽國小多元題型平板測驗系統';
-      $('topBarSub').textContent = global.EXAM_REGISTRY.schoolName;
+      $('topBarSub').textContent = `${global.EXAM_REGISTRY.schoolName}・自由切換康軒／翰林／南一版本`;
       renderHomeView();
     } else if (viewName === 'exam' && appState.session) {
-      $('topBarTitle').textContent = `${appState.session.grade}年級 ${getSubjectDisplayName(appState.session.subject)}測驗`;
-      $('topBarSub').textContent = appState.session.versionLabel;
+      const s = appState.session;
+      const gsLabel = getGradeSemLabel(s.grade, s.semester);
+      if (s.subject === 'all') {
+        $('topBarTitle').textContent = `${gsLabel}・五科綜合（已依指定版本出題）`;
+        $('topBarSub').textContent = s.versionSummary;
+      } else {
+        const pubLabel = getPublisherName(s.versionMap[s.subject], true);
+        $('topBarTitle').textContent = `${gsLabel}・${getSubjectName(s.subject)}（${pubLabel}）`;
+        $('topBarSub').textContent = s.mistakeMode ? '錯題加強重考卷' : `${global.EXAM_REGISTRY.schoolName} 嚴格對齊範圍測驗`;
+      }
     } else if (viewName === 'result' && appState.result) {
-      $('topBarTitle').textContent = `成績單與家長複核 — ${appState.result.grade}年級 ${getSubjectDisplayName(appState.result.subject)}`;
-      $('topBarSub').textContent = appState.result.versionLabel;
+      const r = appState.result;
+      const gsLabel = getGradeSemLabel(r.grade, r.semester);
+      $('topBarTitle').textContent = `成績單與家長複核 — ${gsLabel}・${getSubjectName(r.subject)}`;
+      $('topBarSub').textContent = r.versionSummary;
     } else if (viewName === 'mistakes') {
-      $('topBarTitle').textContent = `累積錯題本 — ${appState.dispatcher.grade}年級`;
-      $('topBarSub').textContent = '答錯自動收錄・重考答對自動移出';
+      const d = appState.dispatcher;
+      $('topBarTitle').textContent = `分版本累積錯題本 — ${getGradeSemLabel(d.grade, d.semester)}`;
+      $('topBarSub').textContent = '依年級＋學期＋版本分開記錄・重考答對自動移出';
     }
 
     global.scrollTo({ top: 0, behavior: 'auto' });
   }
 
-  /* ==================== 首頁：家長選科派卷器 ==================== */
+  /* ==================== 首頁：家長版本設定與一鍵派卷器 ==================== */
   function buildShareUrl() {
+    const reg = global.EXAM_REGISTRY;
     const d = appState.dispatcher;
+    const vMap = getVersionMapFor(d.grade, d.semester);
     const base = `${global.location.origin}${global.location.pathname}`;
     const params = new URLSearchParams();
     params.set('g', String(d.grade));
+    params.set('sem', String(d.semester));
     params.set('s', d.subject);
+
+    if (d.subject === 'all') {
+      const vmStr = reg.subjectOrder.map((subj) => `${subj}:${vMap[subj]}`).join(',');
+      params.set('vm', vmStr);
+    } else {
+      params.set('v', vMap[d.subject]);
+    }
+
     params.set('n', String(d.count));
     params.set('shuffle', d.shuffle ? '1' : '0');
     params.set('lock', '1');
@@ -598,28 +792,21 @@
   function renderHomeView() {
     const reg = global.EXAM_REGISTRY;
     const d = appState.dispatcher;
+    const vMap = getVersionMapFor(d.grade, d.semester);
 
-    // 總題數統計
-    let totalQ = 0;
-    let totalBanks = 0;
-    [3, 4, 5].forEach((g) => {
-      reg.subjectOrder.forEach((s) => {
-        const list = getQuestionsFor(g, s);
-        if (list.length > 0) {
-          totalBanks += 1;
-          totalQ += list.length;
-        }
-      });
-    });
-    $('statTotalBanks').textContent = String(totalBanks);
-    $('statTotalQuestions').textContent = String(totalQ);
+    // 總統計（來自 AVAILABLE_BANKS，免預載所有題庫）
+    const bankEntries = Object.values(reg.AVAILABLE_BANKS);
+    const totalQuestions = bankEntries.reduce((sum, b) => sum + (b.count || 0), 0);
+    $('statTotalBanks').textContent = String(bankEntries.length);
+    $('statTotalQuestions').textContent = String(totalQuestions);
 
-    // 檢查未完成作答
+    // 未完成作答續寫提示
     const savedSession = safeGetStorage(STORAGE_KEYS.ACTIVE_SESSION, null);
     if (savedSession && Array.isArray(savedSession.questionIds) && savedSession.questionIds.length > 0) {
-      const answeredCount = countAnsweredInSession(savedSession);
+      const answeredCount = countAnsweredInSessionRaw(savedSession);
+      const gsText = getGradeSemLabel(savedSession.grade, savedSession.semester || 1);
       $('resumeBannerDesc').textContent =
-        `${savedSession.grade}年級 ${getSubjectDisplayName(savedSession.subject)}（已作答 ${answeredCount} / ${savedSession.questionIds.length} 題），所有選項與手寫算式皆已保留。`;
+        `${gsText}・${getSubjectName(savedSession.subject)}（${savedSession.versionSummary || ''}），已作答 ${answeredCount} / ${savedSession.questionIds.length} 題，所有選項與手寫算式皆已保留。`;
       $('resumeBanner').classList.remove('hidden');
     } else {
       $('resumeBanner').classList.add('hidden');
@@ -628,14 +815,14 @@
     // 1. 年級選擇
     const gradeEl = $('gradeSelector');
     gradeEl.innerHTML = '';
-    [3, 4, 5].forEach((g) => {
+    reg.gradeOrder.forEach((g) => {
       const cfg = reg.grades[g];
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = `grade-card-btn${d.grade === g ? ' selected' : ''}`;
       btn.setAttribute('role', 'radio');
       btn.setAttribute('aria-checked', String(d.grade === g));
-      btn.innerHTML = `<strong>${escapeHtml(cfg.label)}</strong><span>${escapeHtml(cfg.badge)}</span>`;
+      btn.innerHTML = `<strong>${escapeHtml(cfg.label)}</strong><span>${escapeHtml(cfg.id.toUpperCase())}</span>`;
       btn.addEventListener('click', () => {
         d.grade = g;
         saveDispatcherPrefs();
@@ -644,28 +831,108 @@
       gradeEl.appendChild(btn);
     });
 
-    // 2. 科目選擇
+    // 2. 學期選擇
+    const semEl = $('semesterSelector');
+    semEl.innerHTML = '';
+    reg.semesterOrder.forEach((sem) => {
+      const cfg = reg.semesters[sem];
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `grade-card-btn${d.semester === sem ? ' selected' : ''}`;
+      btn.setAttribute('role', 'radio');
+      btn.setAttribute('aria-checked', String(d.semester === sem));
+      btn.innerHTML = `<strong>${escapeHtml(cfg.label)}</strong><span>${escapeHtml(cfg.id.toUpperCase())}</span>`;
+      btn.addEventListener('click', () => {
+        d.semester = sem;
+        saveDispatcherPrefs();
+        renderHomeView();
+      });
+      semEl.appendChild(btn);
+    });
+
+    // 3. 五科各別版本設定卡片
+    const matrixEl = $('versionMatrix');
+    matrixEl.innerHTML = '';
+    reg.subjectOrder.forEach((subjKey) => {
+      const subjInfo = reg.subjects[subjKey];
+      const selectedPub = vMap[subjKey];
+      const activeMeta = reg.getBankMeta(d.grade, d.semester, subjKey, selectedPub);
+      const availPubs = reg.getAvailablePublishersFor(d.grade, d.semester, subjKey);
+
+      const row = document.createElement('div');
+      row.className = 'version-row';
+
+      const left = document.createElement('div');
+      left.className = 'version-row-left';
+
+      const statusHtml = activeMeta
+        ? `<span class="version-status-pill ready">✅ ${activeMeta.count} 題</span>`
+        : '<span class="version-status-pill empty">⚪ 尚未建置</span>';
+
+      let altHintHtml = '';
+      if (!activeMeta && availPubs.length > 0) {
+        const names = availPubs.map((p) => getPublisherName(p, false)).join('／');
+        altHintHtml = `<span class="version-alt-hint">（可點切換：${escapeHtml(names)}）</span>`;
+      }
+
+      left.innerHTML = `
+        <span class="version-subj-name">${subjInfo.icon} ${escapeHtml(subjInfo.name)}</span>
+        ${statusHtml}
+        ${altHintHtml}
+      `;
+
+      const pubGroup = document.createElement('div');
+      pubGroup.className = 'publisher-btn-group';
+      reg.publisherOrder.forEach((pubId) => {
+        const pubInfo = reg.publishers[pubId];
+        const hasBank = Boolean(reg.getBankMeta(d.grade, d.semester, subjKey, pubId));
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = `pub-btn${selectedPub === pubId ? ' selected' : ''}`;
+        btn.setAttribute('aria-pressed', String(selectedPub === pubId));
+        btn.innerHTML = `<i class="pub-dot ${hasBank ? 'has-bank' : 'no-bank'}" aria-hidden="true"></i>${escapeHtml(pubInfo.name)}`;
+        btn.addEventListener('click', () => {
+          setSubjectVersionPref(d.grade, d.semester, subjKey, pubId);
+          renderHomeView();
+          const m = reg.getBankMeta(d.grade, d.semester, subjKey, pubId);
+          showToast(
+            m
+              ? `已切換 ${subjInfo.name} 為「${pubInfo.label}」（現有 ${m.count} 題）`
+              : `已切換 ${subjInfo.name} 為「${pubInfo.label}」（目前尚無此版本題庫）`
+          );
+        });
+        pubGroup.appendChild(btn);
+      });
+
+      row.appendChild(left);
+      row.appendChild(pubGroup);
+      matrixEl.appendChild(row);
+    });
+
+    // 4. 派卷範圍選擇（單科或五科綜合）
     const subjEl = $('subjectSelector');
     subjEl.innerHTML = '';
-    const gradeCfg = reg.grades[d.grade];
-    const subjectChoices = reg.subjectOrder.concat(['all']);
-    subjectChoices.forEach((subjKey) => {
+    const choices = reg.subjectOrder.concat(['all']);
+    choices.forEach((subjKey) => {
       const isAll = subjKey === 'all';
       const subjInfo = isAll ? { name: '五科綜合', icon: '🎯' } : reg.subjects[subjKey];
-      const availableCount = getQuestionsFor(d.grade, subjKey).length;
-      const versionText = getVersionLabel(d.grade, subjKey);
+      const info = resolveDispatchBanks(d.grade, d.semester, subjKey, vMap);
+      const countText = info.totalAvailableCount > 0 ? `${info.totalAvailableCount} 題` : '尚無題庫';
+      const verText = isAll
+        ? `已就緒 ${info.readySubjects.length} / 5 科`
+        : `${getPublisherName(vMap[subjKey], true)}${info.totalAvailableCount > 0 ? '' : '（未建置）'}`;
 
       const btn = document.createElement('button');
       btn.type = 'button';
-      btn.className = `subject-card-btn${d.subject === subjKey ? ' selected' : ''}`;
+      btn.className = `subject-card-btn${d.subject === subjKey ? ' selected' : ''}${info.totalAvailableCount === 0 ? ' unavailable' : ''}`;
       btn.setAttribute('role', 'radio');
       btn.setAttribute('aria-checked', String(d.subject === subjKey));
       btn.innerHTML = `
         <div class="subject-card-top">
           <span class="subject-card-name">${subjInfo.icon} ${escapeHtml(subjInfo.name)}</span>
-          <span class="subject-card-count">${availableCount} 題</span>
+          <span class="subject-card-count">${escapeHtml(countText)}</span>
         </div>
-        <span class="subject-card-ver">${escapeHtml(versionText)}</span>
+        <span class="subject-card-ver">${escapeHtml(verText)}</span>
       `;
       btn.addEventListener('click', () => {
         d.subject = subjKey;
@@ -675,10 +942,31 @@
       subjEl.appendChild(btn);
     });
 
-    // 3. 題數選擇
+    // 檢查目前所選派卷範圍的題庫可用性（絕不偷偷替代他版）
+    const activeDispatch = resolveDispatchBanks(d.grade, d.semester, d.subject, vMap);
+    const alertEl = $('dispatchStatusAlert');
+    if (activeDispatch.totalAvailableCount === 0) {
+      const availAlts = d.subject !== 'all'
+        ? reg.getAvailablePublishersFor(d.grade, d.semester, d.subject).map((p) => getPublisherName(p, true))
+        : [];
+      alertEl.className = 'dispatch-alert';
+      alertEl.textContent = d.subject !== 'all'
+        ? `⚠️ ${getGradeSemLabel(d.grade, d.semester)}「${getSubjectName(d.subject)}（${getPublisherName(vMap[d.subject], true)}）」尚未建置題庫，系統絕不以他版替代。${availAlts.length > 0 ? `請於上方切換至已建置版本：${availAlts.join('、')}。` : '請選擇其他已建置的年級／學期或科目。'}`
+        : `⚠️ ${getGradeSemLabel(d.grade, d.semester)} 目前所選版本皆尚未建置題庫，請切換年級／學期或上方有綠點標記的已建置版本。`;
+      alertEl.classList.remove('hidden');
+    } else if (d.subject === 'all' && activeDispatch.missingSubjects.length > 0) {
+      const readyNames = activeDispatch.readySubjects.map((s) => `${getSubjectName(s)}(${getPublisherName(vMap[s], false)})`).join('、');
+      const missNames = activeDispatch.missingSubjects.map((s) => `${getSubjectName(s)}(${getPublisherName(vMap[s], false)})`).join('、');
+      alertEl.className = 'dispatch-alert alert-info';
+      alertEl.textContent = `ℹ️ 本次五科綜合僅載入已建置科目：${readyNames}（共 ${activeDispatch.totalAvailableCount} 題）；尚未建置之科目（${missNames}）將自動略過，絕不以他版替代。`;
+      alertEl.classList.remove('hidden');
+    } else {
+      alertEl.classList.add('hidden');
+    }
+
+    // 5. 題數選擇
     const countEl = $('countSelector');
     countEl.innerHTML = '';
-    const maxAvail = getQuestionsFor(d.grade, d.subject).length;
     COUNT_OPTIONS.forEach((cnt) => {
       const btn = document.createElement('button');
       btn.type = 'button';
@@ -692,51 +980,61 @@
       countEl.appendChild(btn);
     });
 
+    const maxAvail = activeDispatch.totalAvailableCount;
     const effectiveCount = d.count === 'all' ? maxAvail : Math.min(Number(d.count) || maxAvail, maxAvail);
-    $('countHint').textContent =
-      d.count !== 'all' && Number(d.count) > maxAvail
-        ? `目前本題庫共有 ${maxAvail} 題示範題，實際派卷將載入全部 ${effectiveCount} 題（日後擴充題庫後即自動補足）。`
-        : `本次測驗預計出題 ${effectiveCount} 題（本範圍共 ${maxAvail} 題）。`;
+    $('countHint').textContent = maxAvail === 0
+      ? '請先選擇已建置題庫的年級、學期與出版社版本。'
+      : (d.count !== 'all' && Number(d.count) > maxAvail
+          ? `目前此版本題庫共有 ${maxAvail} 題示範題，將出題全部 ${effectiveCount} 題（日後擴充題庫即自動補足）。`
+          : `本次測驗預計出題 ${effectiveCount} 題（本範圍共 ${maxAvail} 題）。`);
 
     $('chkShuffle').checked = Boolean(d.shuffle);
     $('shareUrlPreview').textContent = buildShareUrl();
+
+    const canStart = maxAvail > 0;
+    $('btnStartNow').disabled = !canStart;
+    $('btnCopyLink').disabled = !canStart;
+    $('btnNativeShare').disabled = !canStart;
     $('btnNativeShare').classList.toggle('hidden', typeof navigator.share !== 'function');
 
-    // 4. 錯題本摘要
-    renderHomeMistakeSummary(d.grade);
-
-    // 5. 最近測驗紀錄
+    // 6. 錯題本與歷史摘要
+    renderHomeMistakeSummary(d.grade, d.semester, vMap);
     renderHomeHistory();
   }
 
-  function renderHomeMistakeSummary(grade) {
+  function renderHomeMistakeSummary(grade, semester, vMap) {
     const reg = global.EXAM_REGISTRY;
-    const book = getMistakeBook(grade);
-    const validIds = Object.keys(book).filter((id) => appState.questionMap.has(id));
-    $('mistakeGradeLabel').textContent = `${grade}年級`;
-    $('mistakeCountBadge').textContent = `${validIds.length} 題`;
+    const allEntries = getAllMistakeEntriesForScope(grade, semester, 'all');
+    // 篩選符合目前各科所選版本的錯題數，同時於總覽呈現全部版本分布
+    const currentVerEntries = allEntries.filter((e) => vMap[e.subject] === e.publisher);
+
+    $('mistakeScopeLabel').textContent = getGradeSemLabel(grade, semester);
+    $('mistakeCountBadge').textContent = `${allEntries.length} 題`;
 
     const pillsEl = $('mistakeSubjectPills');
     pillsEl.innerHTML = '';
 
-    if (validIds.length === 0) {
-      pillsEl.innerHTML = '<span class="empty-hint">目前沒有待訂正錯題，表現很棒！</span>';
+    if (allEntries.length === 0) {
+      pillsEl.innerHTML = '<span class="empty-hint">目前本學期沒有待訂正錯題，表現很棒！</span>';
       $('btnPracticeMistakes').disabled = true;
     } else {
-      const countsBySubj = {};
-      validIds.forEach((id) => {
-        const q = appState.questionMap.get(id);
-        countsBySubj[q.subject] = (countsBySubj[q.subject] || 0) + 1;
+      const grouped = {};
+      allEntries.forEach((e) => {
+        const k = `${e.subject}|${e.publisher}`;
+        grouped[k] = (grouped[k] || 0) + 1;
       });
-      reg.subjectOrder.forEach((subj) => {
-        if (countsBySubj[subj]) {
-          const span = document.createElement('span');
-          span.className = 'badge badge-neutral';
-          span.textContent = `${reg.subjects[subj].icon} ${reg.subjects[subj].name} ${countsBySubj[subj]} 題`;
-          pillsEl.appendChild(span);
-        }
+      Object.keys(grouped).forEach((k) => {
+        const [subj, pub] = k.split('|');
+        const subjInfo = reg.subjects[subj];
+        const span = document.createElement('span');
+        span.className = 'badge badge-neutral';
+        span.textContent = `${subjInfo.icon} ${subjInfo.name}(${getPublisherName(pub, false)}) ${grouped[k]} 題`;
+        pillsEl.appendChild(span);
       });
       $('btnPracticeMistakes').disabled = false;
+      $('btnPracticeMistakes').textContent = currentVerEntries.length > 0 && currentVerEntries.length < allEntries.length
+        ? `🔁 重考目前版本錯題（${currentVerEntries.length} 題）`
+        : `🔁 只重考錯題（${allEntries.length} 題）`;
     }
   }
 
@@ -756,10 +1054,11 @@
       const row = document.createElement('div');
       row.className = 'history-item';
       const pendingTag = item.pendingCount > 0 ? `<span class="badge badge-purple">待複核 ${item.pendingCount} 題</span>` : '';
+      const gsText = getGradeSemLabel(item.grade, item.semester || 1);
       row.innerHTML = `
         <div>
-          <strong>${escapeHtml(item.grade)}年級 ${escapeHtml(getSubjectDisplayName(item.subject))}</strong>
-          <div class="history-meta">${escapeHtml(formatDateTime(item.at))}・共 ${item.totalCount} 題 ${pendingTag}</div>
+          <strong>${escapeHtml(gsText)}・${escapeHtml(getSubjectName(item.subject))}</strong>
+          <div class="history-meta">${escapeHtml(item.versionSummary || '')}｜${escapeHtml(formatDateTime(item.at))}・共 ${item.totalCount} 題 ${pendingTag}</div>
         </div>
         <div class="history-score">${item.earned} / ${item.max} 分</div>
       `;
@@ -767,7 +1066,7 @@
     });
   }
 
-  /* ==================== 啟動測驗與作答資料初始化 ==================== */
+  /* ==================== 啟動測驗與作答初始化 ==================== */
   function createDefaultAnswer(q) {
     switch (q.type) {
       case 'single':
@@ -819,6 +1118,28 @@
     }
   }
 
+  // 未載入題庫檔前在首頁估算已作答題數用
+  function countAnsweredInSessionRaw(session) {
+    if (!session || !Array.isArray(session.questionIds)) return 0;
+    let count = 0;
+    session.questionIds.forEach((id) => {
+      const q = appState.questionMap.get(id);
+      if (q) {
+        if (isQuestionAnswered(q, session.answers[id])) count += 1;
+        return;
+      }
+      const a = session.answers && session.answers[id];
+      if (typeof a === 'number' || typeof a === 'boolean') count += 1;
+      else if (Array.isArray(a) && a.length > 0 && a.every((v) => v !== null && String(v).trim() !== '')) count += 1;
+      else if (a && typeof a === 'object') {
+        if (String(a.finalAns || '').trim() !== '' || String(a.text || '').trim() !== '' || (Array.isArray(a.strokes) && a.strokes.length > 0)) {
+          count += 1;
+        }
+      }
+    });
+    return count;
+  }
+
   function countAnsweredInSession(session) {
     if (!session || !Array.isArray(session.questionIds)) return 0;
     let count = 0;
@@ -829,18 +1150,43 @@
     return count;
   }
 
-  function startNewExam(opts) {
-    const grade = Number(opts.grade) || 3;
+  async function startNewExam(opts) {
+    const grade = Number(opts.grade) || 5;
+    const semester = Number(opts.semester) || 1;
     const subject = opts.subject || 'chinese';
+    const versionMap = opts.versionMap || getVersionMapFor(grade, semester);
     const shuffle = opts.shuffle !== false;
     const locked = Boolean(opts.locked);
     const mistakeMode = Boolean(opts.mistakeMode);
 
+    let bankKeys = Array.isArray(opts.bankKeys) ? opts.bankKeys.slice() : [];
+    let readySubjects = [];
+
+    if (bankKeys.length === 0) {
+      const info = resolveDispatchBanks(grade, semester, subject, versionMap);
+      bankKeys = info.bankKeys;
+      readySubjects = info.readySubjects;
+    }
+
+    if (bankKeys.length === 0) {
+      showToast('⚠️ 所選版本尚未建置題庫，系統不會以他版替代，請改選已建置版本');
+      return;
+    }
+
+    let loadedQuestions = [];
+    try {
+      loadedQuestions = await loadBanks(bankKeys);
+    } catch (err) {
+      showToast(`❌ ${err.message || '題庫載入失敗'}`);
+      return;
+    }
+
     let pool;
     if (Array.isArray(opts.customIds) && opts.customIds.length > 0) {
-      pool = opts.customIds.map((id) => appState.questionMap.get(id)).filter(Boolean);
+      const idSet = new Set(opts.customIds);
+      pool = loadedQuestions.filter((q) => idSet.has(q.id));
     } else {
-      pool = getQuestionsFor(grade, subject);
+      pool = loadedQuestions.slice();
     }
 
     if (pool.length === 0) {
@@ -862,15 +1208,25 @@
       answers[q.id] = createDefaultAnswer(q);
     });
 
+    const includedSubjs = readySubjects.length > 0
+      ? readySubjects
+      : Array.from(new Set(pool.map((q) => q.subject)));
+
+    const versionSummary = opts.versionSummary || formatVersionSummary(subject, versionMap, includedSubjs);
+
     appState.matchPick = {};
     appState.session = {
       startedAt: Date.now(),
       grade,
+      semester,
       subject,
-      versionLabel: mistakeMode ? '錯題加強複習卷' : getVersionLabel(grade, subject),
+      versionMap,
+      includedSubjects: includedSubjs,
+      versionSummary,
+      bankKeys,
       locked,
       mistakeMode,
-      viewMode: 'single', // 'single' | 'full'
+      viewMode: 'single',
       currentIndex: 0,
       dispatchSig: opts.dispatchSig || null,
       questionIds: pool.map((q) => q.id),
@@ -887,14 +1243,29 @@
     safeSetStorage(STORAGE_KEYS.ACTIVE_SESSION, appState.session);
   }
 
-  /* ==================== 測驗作答畫面渲染（100% 防偷看：不輸出任何解答與詳解） ==================== */
+  /* ==================== 測驗作答畫面（100% 防偷看：嚴禁渲染解答與詳解） ==================== */
   function renderExamView() {
     const session = appState.session;
     if (!session) return;
 
-    $('examSubjectBadge').textContent = `${session.grade}年級・${getSubjectDisplayName(session.subject)}`;
-    $('examVersionBadge').textContent = session.versionLabel;
+    const gsLabel = getGradeSemLabel(session.grade, session.semester);
+    $('examSubjectBadge').textContent = `${gsLabel}・${getSubjectName(session.subject)}`;
+    $('examVersionBadge').textContent = session.subject === 'all'
+      ? '已依指定版本出題'
+      : getPublisherName(session.versionMap[session.subject], true);
     $('examMistakeModeBadge').classList.toggle('hidden', !session.mistakeMode);
+
+    const detailBar = $('examVersionDetailBar');
+    if (session.subject === 'all' && Array.isArray(session.includedSubjects) && session.includedSubjects.length > 0) {
+      const reg = global.EXAM_REGISTRY;
+      detailBar.innerHTML = '<strong>本次各科版本：</strong>' + session.includedSubjects.map((s) => {
+        const subjInfo = reg.subjects[s];
+        return `<span class="badge badge-neutral">${subjInfo.icon} ${escapeHtml(subjInfo.name)}：${escapeHtml(getPublisherName(session.versionMap[s], true))}</span>`;
+      }).join('');
+      detailBar.classList.remove('hidden');
+    } else {
+      detailBar.classList.add('hidden');
+    }
 
     const isFull = session.viewMode === 'full';
     $('examModeLabel').textContent = isFull ? '整頁試卷模式' : '單題專注模式';
@@ -942,7 +1313,8 @@
   function createExamQuestionCard(q, index, total) {
     const session = appState.session;
     const typeLabel = global.EXAM_REGISTRY.questionTypeLabels[q.type] || q.type;
-    const subjName = getSubjectDisplayName(q.subject);
+    const subjName = getSubjectName(q.subject);
+    const pubLabel = getPublisherName(q.publisher, true);
 
     const card = document.createElement('article');
     card.className = 'question-card';
@@ -954,13 +1326,12 @@
       <div class="q-header-left">
         <span class="q-num-badge">第 ${index + 1} / ${total} 題</span>
         <span class="badge badge-primary">${escapeHtml(typeLabel)}</span>
-        <span class="badge badge-neutral">${escapeHtml(subjName)}・${escapeHtml(q.unit)}</span>
+        <span class="badge badge-neutral">${escapeHtml(subjName)}（${escapeHtml(pubLabel)}）・${escapeHtml(q.unit)}</span>
       </div>
       <span class="q-points">配分 ${q.points || 10} 分</span>
     `;
     card.appendChild(header);
 
-    // 英語語音朗讀列（任何題型只要有 tts 欄位即顯示）
     if (q.tts && String(q.tts).trim() !== '') {
       card.appendChild(createTtsBarElement(q.tts));
     }
@@ -1016,7 +1387,7 @@
     return card;
   }
 
-  /* ---------- 題型 1：單選題 ---------- */
+  /* ---------- 8 種題型互動渲染 ---------- */
   function renderSingleInput(container, q, currentAns, onUpdate) {
     const list = document.createElement('div');
     list.className = 'options-list';
@@ -1025,15 +1396,12 @@
       btn.type = 'button';
       btn.className = `option-btn${currentAns === idx ? ' selected' : ''}`;
       btn.innerHTML = `<span class="option-key">${LETTERS[idx] || idx + 1}</span><span>${escapeHtml(optText)}</span>`;
-      btn.addEventListener('click', () => {
-        onUpdate(idx, true);
-      });
+      btn.addEventListener('click', () => onUpdate(idx, true));
       list.appendChild(btn);
     });
     container.appendChild(list);
   }
 
-  /* ---------- 題型 2：是非題 ---------- */
   function renderTfInput(container, _q, currentAns, onUpdate) {
     const grid = document.createElement('div');
     grid.className = 'tf-grid';
@@ -1055,7 +1423,6 @@
     container.appendChild(grid);
   }
 
-  /* ---------- 題型 3：複選／勾選題 ---------- */
   function renderMultiInput(container, q, currentAns, onUpdate) {
     const hint = document.createElement('p');
     hint.className = 'helper-text';
@@ -1082,7 +1449,6 @@
     container.appendChild(list);
   }
 
-  /* ---------- 題型 4：填充／寫國字注音／改錯字／英語拼字 ---------- */
   function renderFillInput(container, q, currentAns, onUpdate) {
     const values = Array.isArray(currentAns) && currentAns.length === q.blanks.length
       ? currentAns.slice()
@@ -1120,7 +1486,6 @@
     container.appendChild(list);
   }
 
-  /* ---------- 題型 5：配合題（點選配對，取代紙本連連看） ---------- */
   function renderMatchInput(container, q, currentAns, onUpdate) {
     const pairs = Array.isArray(currentAns) && currentAns.length === q.left.length
       ? currentAns.slice()
@@ -1157,7 +1522,6 @@
 
       btn.addEventListener('click', () => {
         if (pick && pick.side === 'right') {
-          // 右欄已選，完成配對
           const next = pairs.map((r) => (r === pick.idx ? null : r));
           next[lIdx] = pick.idx;
           delete appState.matchPick[q.id];
@@ -1166,7 +1530,6 @@
           delete appState.matchPick[q.id];
           onUpdate(pairs, true);
         } else if (pairedRightIdx !== null && !pick) {
-          // 點擊已配對左欄項目 -> 取消該筆配對
           const next = pairs.slice();
           next[lIdx] = null;
           onUpdate(next, true);
@@ -1232,7 +1595,6 @@
     container.appendChild(clearRow);
   }
 
-  /* ---------- 題型 6：排序／句子重組 ---------- */
   function renderOrderInput(container, q, currentAns, onUpdate) {
     const chosen = Array.isArray(currentAns) ? currentAns.slice() : [];
 
@@ -1288,7 +1650,6 @@
     container.appendChild(tools);
   }
 
-  /* ---------- 題型 7：數學計算題與應用題（手寫算式畫布／文字算式＋最終答案欄） ---------- */
   function renderMathWorkInput(container, q, currentAns, onUpdate) {
     const state = currentAns && typeof currentAns === 'object'
       ? {
@@ -1360,7 +1721,6 @@
     container.appendChild(textPane);
     syncTabs();
 
-    // 最終答案欄
     const finalBox = document.createElement('div');
     finalBox.className = 'math-final-answer-box';
     const finalLabel = document.createElement('label');
@@ -1395,7 +1755,6 @@
     container.appendChild(finalBox);
   }
 
-  /* ---------- 題型 8：開放題（文字輸入框，一鍵切換手寫畫布） ---------- */
   function renderOpenInput(container, _q, currentAns, onUpdate) {
     const state = currentAns && typeof currentAns === 'object'
       ? {
@@ -1514,15 +1873,14 @@
     return s;
   }
 
-  function normalizeMathAnswer(val, unit) {
+  function normalizeMathAnswer(val, ansUnit) {
     let s = toHalfWidth(val).trim().replace(/\s+/g, '').replace(/,/g, '');
-    if (unit) {
-      const u = toHalfWidth(unit).trim();
+    if (ansUnit) {
+      const u = toHalfWidth(ansUnit).trim();
       if (u && s.endsWith(u)) {
         s = s.slice(0, s.length - u.length).trim();
       }
     }
-    // 若為純數字，移除無意義尾端零（如 2.50 -> 2.5）
     if (/^-?\d+(\.\d+)?$/.test(s)) {
       const n = Number(s);
       if (!Number.isNaN(n)) return String(n);
@@ -1536,8 +1894,8 @@
 
     if (q.type === 'open') {
       return {
-        status: 'pending', // 'pending' | 'correct' | 'partial' | 'wrong'
-        parentDecision: null, // 'full' | 'half' | 'zero'
+        status: 'pending',
+        parentDecision: null,
         earned: 0,
         maxPoints: points,
         answered
@@ -1619,7 +1977,6 @@
       const gRes = gradeQuestion(q, session.answers[id]);
       grades[id] = gRes;
 
-      // 更新錯題本（自動批改題：答錯／未寫入錯題本，答對自動移出）
       if (q.type !== 'open') {
         if (gRes.status === 'correct') {
           removeMistake(q);
@@ -1632,8 +1989,11 @@
     appState.result = {
       submittedAt: Date.now(),
       grade: session.grade,
+      semester: session.semester,
       subject: session.subject,
-      versionLabel: session.versionLabel,
+      versionMap: session.versionMap,
+      versionSummary: session.versionSummary,
+      bankKeys: session.bankKeys.slice(),
       locked: session.locked,
       mistakeMode: session.mistakeMode,
       questionIds: session.questionIds.slice(),
@@ -1721,7 +2081,9 @@
     const entry = {
       at: appState.result.submittedAt,
       grade: appState.result.grade,
+      semester: appState.result.semester,
       subject: appState.result.subject,
+      versionSummary: appState.result.versionSummary,
       earned: stats.earned,
       max: stats.maxPoints,
       pendingCount: stats.pendingCount,
@@ -1738,15 +2100,15 @@
     safeSetStorage(STORAGE_KEYS.HISTORY, history.slice(0, 20));
   }
 
-  /* ==================== 成績單與家長人工複核畫面 ==================== */
+  /* ==================== 成績單與家長複核畫面 ==================== */
   function renderResultView() {
     const result = appState.result;
     if (!result) return;
 
     const stats = computeResultStats(result);
     const pct = stats.maxPoints > 0 ? Math.round((stats.earned / stats.maxPoints) * 100) : 0;
+    const gsLabel = getGradeSemLabel(result.grade, result.semester || 1);
 
-    // 總覽卡片
     const summaryEl = $('resultSummaryCard');
     const pendingBadge = stats.pendingCount > 0
       ? `<span class="badge badge-purple">📝 待家長複核 ${stats.pendingCount} 題</span>`
@@ -1770,7 +2132,7 @@
     summaryEl.innerHTML = `
       <div class="score-hero">
         <div>
-          <p class="card-hint" style="margin-top:0">${escapeHtml(result.grade)}年級・${escapeHtml(getSubjectDisplayName(result.subject))}（${escapeHtml(result.versionLabel)}）｜交卷時間：${escapeHtml(formatDateTime(result.submittedAt))}</p>
+          <p class="card-hint" style="margin-top:0">${escapeHtml(gsLabel)}・${escapeHtml(getSubjectName(result.subject))}（${escapeHtml(result.versionSummary)}）｜交卷時間：${escapeHtml(formatDateTime(result.submittedAt))}</p>
           <div class="score-big-block">
             <span class="score-number">${stats.earned}</span>
             <span class="score-max">/ ${stats.maxPoints} 分（得分率 ${pct}%）</span>
@@ -1785,11 +2147,9 @@
       <div class="type-accuracy-grid">${typeAccHtml}</div>
     `;
 
-    // 頁籤數量與重考按鈕
     $('tabCountAll').textContent = String(result.questionIds.length);
     $('tabCountWrong').textContent = String(stats.wrongOrUnansweredCount);
     $('tabCountPending').textContent = String(stats.pendingCount);
-
     $('btnRetryWrong').classList.toggle('hidden', stats.wrongOrUnansweredCount === 0);
 
     document.querySelectorAll('#resultFilterTabs .filter-tab').forEach((tab) => {
@@ -1798,7 +2158,6 @@
       tab.setAttribute('aria-selected', String(active));
     });
 
-    // 題目檢討清單
     const listEl = $('resultReviewList');
     listEl.innerHTML = '';
     appState.canvasRedraws = [];
@@ -1843,7 +2202,7 @@
       <div class="q-header-left">
         <span class="q-num-badge">第 ${idx + 1} 題</span>
         <span class="badge ${st.cls}">${escapeHtml(st.text)}</span>
-        <span class="badge badge-neutral">${escapeHtml(typeLabel)}・${escapeHtml(q.unit)}</span>
+        <span class="badge badge-neutral">${escapeHtml(getSubjectName(q.subject))}（${escapeHtml(getPublisherName(q.publisher, true))}）・${escapeHtml(typeLabel)}・${escapeHtml(q.unit)}</span>
       </div>
       <span class="q-points">配分 ${gr.maxPoints} 分</span>
     `;
@@ -1858,7 +2217,6 @@
     stem.textContent = q.q;
     card.appendChild(stem);
 
-    // 依題型呈現「孩子作答 vs 標準解答」對照區
     const compare = document.createElement('div');
     compare.className = 'review-compare';
 
@@ -1876,12 +2234,10 @@
     compare.appendChild(rightBox);
     card.appendChild(compare);
 
-    // 若為開放題，附加家長人工複核給分列
     if (q.type === 'open') {
       card.appendChild(createParentGradeBar(q, gr));
     }
 
-    // 詳解區
     const expBox = document.createElement('div');
     expBox.className = 'exp-box';
     expBox.innerHTML = `<strong>💡 詳解：</strong>${escapeHtml(q.exp)}`;
@@ -2041,7 +2397,7 @@
 
     const title = document.createElement('p');
     title.className = 'parent-grade-title';
-    title.textContent = '👩‍👧‍👦 家長人工複核給分（點擊後將即時重算總分並保存）：';
+    title.textContent = '👩‍👧‍👦 家長人工複核給分（點擊後即時重算總分並保存）：';
     bar.appendChild(title);
 
     const btnRow = document.createElement('div');
@@ -2084,18 +2440,18 @@
     if (!result) return '';
     const stats = computeResultStats(result);
     const pct = stats.maxPoints > 0 ? Math.round((stats.earned / stats.maxPoints) * 100) : 0;
+    const gsLabel = getGradeSemLabel(result.grade, result.semester || 1);
 
     const lines = [
-      `【南陽國小平板測驗成績摘要】`,
-      `範圍：${result.grade}年級 ${getSubjectDisplayName(result.subject)}（${result.versionLabel}）`,
+      '【南陽國小平板測驗成績摘要】',
+      `範圍：${gsLabel} ${getSubjectName(result.subject)}（${result.versionSummary}）`,
       `時間：${formatDateTime(result.submittedAt)}`,
       `總分：${stats.earned} / ${stats.maxPoints} 分（得分率 ${pct}%）`,
       `自動計分：${stats.autoCorrect} / ${stats.autoTotal} 題正確（${stats.autoEarned} / ${stats.autoMax} 分）`,
       `開放題複核：${stats.pendingCount > 0 ? `尚有 ${stats.pendingCount} 題待家長複核` : (stats.openTotal > 0 ? '已全部複核完成' : '本次無開放題')}`,
-      `錯題與未寫：${stats.wrongOrUnansweredCount} 題`
+      `錯題與未寫：${stats.wrongOrUnansweredCount} 題`,
+      '各題型表現：'
     ];
-
-    lines.push('各題型表現：');
     Object.keys(stats.byType).forEach((tk) => {
       const t = stats.byType[tk];
       const lbl = global.EXAM_REGISTRY.questionTypeLabels[tk] || tk;
@@ -2104,37 +2460,53 @@
     return lines.join('\n');
   }
 
-  /* ==================== 累積錯題本檢視畫面 ==================== */
+  /* ==================== 分年級與分版本累積錯題本畫面 ==================== */
   function renderMistakeView() {
-    const grade = appState.dispatcher.grade;
+    const d = appState.dispatcher;
     const reg = global.EXAM_REGISTRY;
-    const book = getMistakeBook(grade);
-    const allEntries = Object.values(book)
-      .filter((e) => appState.questionMap.has(e.id))
-      .sort((a, b) => (b.lastWrongAt || 0) - (a.lastWrongAt || 0));
+    const allEntries = getAllMistakeEntriesForScope(d.grade, d.semester, 'all');
 
-    $('mistakeViewGradeTitle').textContent = `${grade}年級（共 ${allEntries.length} 題）`;
+    $('mistakeViewScopeTitle').textContent = `${getGradeSemLabel(d.grade, d.semester)}（共 ${allEntries.length} 題）`;
 
-    const filterEl = $('mistakeViewFilter');
-    filterEl.innerHTML = '';
-    ['all'].concat(reg.subjectOrder).forEach((subjKey) => {
-      const cnt = subjKey === 'all'
-        ? allEntries.length
-        : allEntries.filter((e) => e.subject === subjKey).length;
+    // 版本篩選
+    const pubFilterEl = $('mistakePublisherFilter');
+    pubFilterEl.innerHTML = '';
+    ['all'].concat(reg.publisherOrder).forEach((pubId) => {
+      const cnt = pubId === 'all' ? allEntries.length : allEntries.filter((e) => e.publisher === pubId).length;
       const btn = document.createElement('button');
       btn.type = 'button';
-      btn.className = `pill-btn${appState.mistakeFilter === subjKey ? ' selected' : ''}`;
-      btn.textContent = `${getSubjectDisplayName(subjKey)} (${cnt})`;
+      btn.className = `pill-btn${appState.mistakePubFilter === pubId ? ' selected' : ''}`;
+      btn.textContent = `${pubId === 'all' ? '全部版本' : getPublisherName(pubId, true)} (${cnt})`;
       btn.addEventListener('click', () => {
-        appState.mistakeFilter = subjKey;
+        appState.mistakePubFilter = pubId;
         renderMistakeView();
       });
-      filterEl.appendChild(btn);
+      pubFilterEl.appendChild(btn);
     });
 
-    const filtered = appState.mistakeFilter === 'all'
+    const pubFiltered = appState.mistakePubFilter === 'all'
       ? allEntries
-      : allEntries.filter((e) => e.subject === appState.mistakeFilter);
+      : allEntries.filter((e) => e.publisher === appState.mistakePubFilter);
+
+    // 科目篩選
+    const subjFilterEl = $('mistakeSubjectFilter');
+    subjFilterEl.innerHTML = '';
+    ['all'].concat(reg.subjectOrder).forEach((subjKey) => {
+      const cnt = subjKey === 'all' ? pubFiltered.length : pubFiltered.filter((e) => e.subject === subjKey).length;
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `pill-btn${appState.mistakeSubjFilter === subjKey ? ' selected' : ''}`;
+      btn.textContent = `${getSubjectName(subjKey)} (${cnt})`;
+      btn.addEventListener('click', () => {
+        appState.mistakeSubjFilter = subjKey;
+        renderMistakeView();
+      });
+      subjFilterEl.appendChild(btn);
+    });
+
+    const filtered = appState.mistakeSubjFilter === 'all'
+      ? pubFiltered
+      : pubFiltered.filter((e) => e.subject === appState.mistakeSubjFilter);
 
     $('btnMistakeViewStart').disabled = filtered.length === 0;
     $('btnMistakeViewClear').disabled = allEntries.length === 0;
@@ -2142,12 +2514,11 @@
     const listEl = $('mistakeViewList');
     listEl.innerHTML = '';
     if (filtered.length === 0) {
-      listEl.innerHTML = '<p class="empty-hint">目前此分類沒有待複習錯題 🎉</p>';
+      listEl.innerHTML = '<p class="empty-hint">目前此篩選條件下沒有待複習錯題 🎉</p>';
       return;
     }
 
     filtered.forEach((entry) => {
-      const q = appState.questionMap.get(entry.id);
       const row = document.createElement('div');
       row.className = 'mistake-row';
 
@@ -2155,11 +2526,12 @@
       info.style.flex = '1 1 320px';
       info.innerHTML = `
         <div class="q-header-left">
-          <span class="badge badge-primary">${escapeHtml(getSubjectDisplayName(q.subject))}</span>
-          <span class="badge badge-neutral">${escapeHtml(q.unit)}</span>
+          <span class="badge badge-primary">${escapeHtml(getSubjectName(entry.subject))}</span>
+          <span class="badge badge-neutral">${escapeHtml(getPublisherName(entry.publisher, true))}</span>
+          <span class="badge badge-neutral">${escapeHtml(entry.unit || '')}</span>
           <span class="badge badge-danger">累計答錯 ${entry.wrongCount || 1} 次</span>
         </div>
-        <p class="mistake-row-q">${escapeHtml(q.q)}</p>
+        <p class="mistake-row-q">${escapeHtml(entry.stemPreview || entry.id)}</p>
       `;
 
       const btnRemove = document.createElement('button');
@@ -2167,7 +2539,7 @@
       btnRemove.className = 'btn btn-ghost btn-sm';
       btnRemove.textContent = '移出錯題本';
       btnRemove.addEventListener('click', () => {
-        removeMistake(q);
+        removeMistake(entry);
         renderMistakeView();
         showToast('已移出錯題本');
       });
@@ -2204,31 +2576,67 @@
     document.body.removeChild(ta);
   }
 
-  /* ==================== URL 派卷連結解析 ==================== */
+  /* ==================== URL 派卷連結解析（支援單科 v 與五科綜合 vm） ==================== */
   function parseUrlDispatch() {
+    const reg = global.EXAM_REGISTRY;
     const params = new URLSearchParams(global.location.search);
     const gRaw = params.get('g');
     const sRaw = params.get('s');
     if (!gRaw || !sRaw) return null;
 
     const grade = parseInt(gRaw, 10);
-    if (![3, 4, 5].includes(grade)) return null;
+    if (!reg.gradeOrder.includes(grade)) return null;
 
-    const validSubjects = global.EXAM_REGISTRY.subjectOrder.concat(['all']);
+    const semRaw = parseInt(params.get('sem') || '1', 10);
+    const semester = reg.semesterOrder.includes(semRaw) ? semRaw : 1;
+
+    const validSubjects = reg.subjectOrder.concat(['all']);
     const subject = validSubjects.includes(sRaw) ? sRaw : null;
     if (!subject) return null;
+
+    const versionMap = getDefaultVersionsFor(grade, semester);
+
+    if (subject === 'all') {
+      const vmRaw = params.get('vm') || '';
+      vmRaw.split(',').forEach((pair) => {
+        const parts = pair.split(':');
+        if (parts.length === 2) {
+          const sKey = parts[0].trim();
+          const pKey = parts[1].trim();
+          if (reg.subjects[sKey] && reg.publishers[pKey]) {
+            versionMap[sKey] = pKey;
+          }
+        }
+      });
+    } else {
+      const vRaw = (params.get('v') || '').trim();
+      if (vRaw && reg.publishers[vRaw]) {
+        versionMap[subject] = vRaw;
+      }
+    }
 
     const nRaw = params.get('n') || 'all';
     const count = nRaw === 'all' ? 'all' : Math.max(1, parseInt(nRaw, 10) || 10);
     const shuffle = params.get('shuffle') !== '0';
     const locked = params.get('lock') === '1';
-    const dispatchSig = `${grade}|${subject}|${count}|${shuffle ? 1 : 0}|${locked ? 1 : 0}`;
 
-    return { grade, subject, count, shuffle, locked, dispatchSig };
+    const vmSig = subject === 'all'
+      ? reg.subjectOrder.map((s) => `${s}:${versionMap[s]}`).join(',')
+      : `${subject}:${versionMap[subject]}`;
+    const dispatchSig = `${grade}|${semester}|${subject}|${vmSig}|${count}|${shuffle ? 1 : 0}|${locked ? 1 : 0}`;
+
+    return { grade, semester, subject, versionMap, count, shuffle, locked, dispatchSig };
   }
 
   /* ==================== 事件綁定與啟動 ==================== */
   function bindEvents() {
+    $('btnResetVersions').addEventListener('click', () => {
+      const d = appState.dispatcher;
+      resetVersionsFor(d.grade, d.semester);
+      renderHomeView();
+      showToast(`已重設 ${getGradeSemLabel(d.grade, d.semester)} 為預設版本`);
+    });
+
     $('chkShuffle').addEventListener('change', (ev) => {
       appState.dispatcher.shuffle = ev.target.checked;
       saveDispatcherPrefs();
@@ -2237,9 +2645,12 @@
 
     $('btnStartNow').addEventListener('click', () => {
       const d = appState.dispatcher;
+      const vMap = getVersionMapFor(d.grade, d.semester);
       startNewExam({
         grade: d.grade,
+        semester: d.semester,
         subject: d.subject,
+        versionMap: vMap,
         count: d.count,
         shuffle: d.shuffle,
         locked: false
@@ -2247,29 +2658,37 @@
     });
 
     $('btnCopyLink').addEventListener('click', () => {
-      copyTextToClipboard(buildShareUrl(), '🔗 已複製孩子專用鎖定派卷連結！');
+      copyTextToClipboard(buildShareUrl(), '🔗 已複製帶版本參數的鎖定派卷連結！');
     });
 
     $('btnNativeShare').addEventListener('click', async () => {
       const d = appState.dispatcher;
+      const vMap = getVersionMapFor(d.grade, d.semester);
       const url = buildShareUrl();
+      const gsText = getGradeSemLabel(d.grade, d.semester);
+      const verText = d.subject === 'all' ? '五科綜合' : `${getSubjectName(d.subject)}（${getPublisherName(vMap[d.subject], true)}）`;
       try {
         await navigator.share({
-          title: `南陽國小 ${d.grade}年級${getSubjectDisplayName(d.subject)}線上測驗`,
-          text: `請點開連結完成 ${d.grade}年級${getSubjectDisplayName(d.subject)}測驗：`,
+          title: `南陽國小 ${gsText} ${verText} 線上測驗`,
+          text: `請點開連結完成 ${gsText} ${verText} 測驗：`,
           url
         });
       } catch (_err) {
-        // 使用者取消分享不需提示錯誤
+        // 使用者取消分享
       }
     });
 
-    $('btnResumeSession').addEventListener('click', () => {
+    $('btnResumeSession').addEventListener('click', async () => {
       const saved = safeGetStorage(STORAGE_KEYS.ACTIVE_SESSION, null);
-      if (!saved || !Array.isArray(saved.questionIds)) return;
-      appState.session = saved;
-      setView('exam');
-      renderExamView();
+      if (!saved || !Array.isArray(saved.questionIds) || !Array.isArray(saved.bankKeys)) return;
+      try {
+        await loadBanks(saved.bankKeys);
+        appState.session = saved;
+        setView('exam');
+        renderExamView();
+      } catch (err) {
+        showToast(`❌ 無法續寫：${err.message}`);
+      }
     });
 
     $('btnDiscardSession').addEventListener('click', async () => {
@@ -2281,60 +2700,85 @@
     });
 
     $('btnPracticeMistakes').addEventListener('click', () => {
-      const grade = appState.dispatcher.grade;
-      const ids = Object.keys(getMistakeBook(grade)).filter((id) => appState.questionMap.has(id));
-      if (ids.length === 0) return;
+      const d = appState.dispatcher;
+      const vMap = getVersionMapFor(d.grade, d.semester);
+      const allEntries = getAllMistakeEntriesForScope(d.grade, d.semester, 'all');
+      const currentVer = allEntries.filter((e) => vMap[e.subject] === e.publisher);
+      const target = currentVer.length > 0 ? currentVer : allEntries;
+      if (target.length === 0) return;
+
+      const bankKeys = Array.from(new Set(target.map((e) => e.bankKey)));
       startNewExam({
-        grade,
+        grade: d.grade,
+        semester: d.semester,
         subject: 'all',
+        versionMap: vMap,
+        bankKeys,
+        versionSummary: '分版本錯題重考卷',
         count: 'all',
         shuffle: true,
         locked: false,
         mistakeMode: true,
-        customIds: ids
+        customIds: target.map((e) => e.id)
       });
     });
 
     $('btnOpenMistakeView').addEventListener('click', () => {
-      appState.mistakeFilter = 'all';
+      appState.mistakePubFilter = 'all';
+      appState.mistakeSubjFilter = 'all';
       setView('mistakes');
       renderMistakeView();
     });
 
     $('btnMistakeViewStart').addEventListener('click', () => {
-      const grade = appState.dispatcher.grade;
-      const book = getMistakeBook(grade);
-      const ids = Object.values(book)
-        .filter((e) => appState.questionMap.has(e.id) && (appState.mistakeFilter === 'all' || e.subject === appState.mistakeFilter))
-        .map((e) => e.id);
-      if (ids.length === 0) return;
+      const d = appState.dispatcher;
+      const vMap = getVersionMapFor(d.grade, d.semester);
+      const entries = getAllMistakeEntriesForScope(d.grade, d.semester, appState.mistakePubFilter)
+        .filter((e) => appState.mistakeSubjFilter === 'all' || e.subject === appState.mistakeSubjFilter);
+      if (entries.length === 0) return;
+
+      const bankKeys = Array.from(new Set(entries.map((e) => e.bankKey)));
       startNewExam({
-        grade,
-        subject: appState.mistakeFilter,
+        grade: d.grade,
+        semester: d.semester,
+        subject: appState.mistakeSubjFilter,
+        versionMap: vMap,
+        bankKeys,
+        versionSummary: appState.mistakePubFilter === 'all'
+          ? '多版本錯題重考卷'
+          : `${getPublisherName(appState.mistakePubFilter, true)}錯題重考卷`,
         count: 'all',
         shuffle: true,
         locked: false,
         mistakeMode: true,
-        customIds: ids
+        customIds: entries.map((e) => e.id)
       });
     });
 
     $('btnMistakeViewClear').addEventListener('click', async () => {
-      const grade = appState.dispatcher.grade;
-      const ok = await showConfirm('清空錯題本', `確定要清空「${grade}年級」全部累積錯題紀錄嗎？`, '確定清空');
+      const d = appState.dispatcher;
+      const gsText = getGradeSemLabel(d.grade, d.semester);
+      const ok = await showConfirm('清空錯題本', `確定要清空「${gsText}」所有出版社版本的累積錯題嗎？`, '確定清空');
       if (!ok) return;
-      saveMistakeBook(grade, {});
+      global.EXAM_REGISTRY.publisherOrder.forEach((pub) => {
+        saveMistakeBook(d.grade, d.semester, pub, {});
+      });
       renderMistakeView();
-      showToast(`已清空 ${grade}年級錯題本`);
+      showToast(`已清空 ${gsText} 累積錯題本`);
     });
 
-    $('btnOpenLastResult').addEventListener('click', () => {
+    $('btnOpenLastResult').addEventListener('click', async () => {
       const last = safeGetStorage(STORAGE_KEYS.LAST_RESULT, null);
-      if (!last) return;
-      appState.result = last;
-      appState.resultFilter = 'all';
-      setView('result');
-      renderResultView();
+      if (!last || !Array.isArray(last.bankKeys)) return;
+      try {
+        await loadBanks(last.bankKeys);
+        appState.result = last;
+        appState.resultFilter = 'all';
+        setView('result');
+        renderResultView();
+      } catch (err) {
+        showToast(`❌ 無法開啟成績單：${err.message}`);
+      }
     });
 
     $('btnHome').addEventListener('click', async () => {
@@ -2391,7 +2835,11 @@
       if (wrongIds.length === 0) return;
       startNewExam({
         grade: appState.result.grade,
+        semester: appState.result.semester,
         subject: appState.result.subject,
+        versionMap: appState.result.versionMap,
+        bankKeys: appState.result.bankKeys,
+        versionSummary: `${appState.result.versionSummary}（錯題重考）`,
         count: 'all',
         shuffle: true,
         locked: appState.result.locked,
@@ -2429,7 +2877,7 @@
       if (ev.target === $('confirmModal')) closeConfirm(false);
     });
 
-    // 視窗尺寸／平板旋轉時僅重繪畫布，避免虛擬鍵盤彈出重建 DOM 造成失焦
+    // 視窗縮放／平板旋轉時僅重繪畫布，避免虛擬鍵盤彈出重建 DOM 導致輸入失焦
     let resizeTimer = null;
     global.addEventListener('resize', () => {
       if (resizeTimer) clearTimeout(resizeTimer);
@@ -2464,13 +2912,17 @@
     }
   }
 
-  function init() {
-    buildQuestionIndex();
+  async function init() {
+    const reg = global.EXAM_REGISTRY;
+    appState.versionPrefs = safeGetStorage(STORAGE_KEYS.VERSION_PREFS, {});
 
     const savedPrefs = safeGetStorage(STORAGE_KEYS.PREFS, null);
     if (savedPrefs && typeof savedPrefs === 'object') {
-      if ([3, 4, 5].includes(savedPrefs.grade)) appState.dispatcher.grade = savedPrefs.grade;
-      if (savedPrefs.subject) appState.dispatcher.subject = savedPrefs.subject;
+      if (reg.gradeOrder.includes(savedPrefs.grade)) appState.dispatcher.grade = savedPrefs.grade;
+      if (reg.semesterOrder.includes(savedPrefs.semester)) appState.dispatcher.semester = savedPrefs.semester;
+      if (savedPrefs.subject && (reg.subjects[savedPrefs.subject] || savedPrefs.subject === 'all')) {
+        appState.dispatcher.subject = savedPrefs.subject;
+      }
       if (savedPrefs.count) appState.dispatcher.count = savedPrefs.count;
       if (typeof savedPrefs.shuffle === 'boolean') appState.dispatcher.shuffle = savedPrefs.shuffle;
     }
@@ -2481,15 +2933,37 @@
     // 檢查是否從家長派卷連結進入
     const dispatch = parseUrlDispatch();
     if (dispatch) {
-      const savedSession = safeGetStorage(STORAGE_KEYS.ACTIVE_SESSION, null);
-      if (savedSession && savedSession.dispatchSig === dispatch.dispatchSig && Array.isArray(savedSession.questionIds) && savedSession.questionIds.length > 0) {
-        appState.session = savedSession;
-        setView('exam');
-        renderExamView();
-        showToast('已自動續寫先前的作答進度');
-      } else {
-        startNewExam(dispatch);
+      const info = resolveDispatchBanks(dispatch.grade, dispatch.semester, dispatch.subject, dispatch.versionMap);
+      if (info.totalAvailableCount === 0) {
+        appState.dispatcher.grade = dispatch.grade;
+        appState.dispatcher.semester = dispatch.semester;
+        appState.dispatcher.subject = dispatch.subject;
+        setView('home');
+        showToast('⚠️ 派卷連結指定的版本尚未建置題庫，系統不會以他版替代', 4500);
+        return;
       }
+
+      const savedSession = safeGetStorage(STORAGE_KEYS.ACTIVE_SESSION, null);
+      if (
+        savedSession &&
+        savedSession.dispatchSig === dispatch.dispatchSig &&
+        Array.isArray(savedSession.questionIds) &&
+        Array.isArray(savedSession.bankKeys) &&
+        savedSession.questionIds.length > 0
+      ) {
+        try {
+          await loadBanks(savedSession.bankKeys);
+          appState.session = savedSession;
+          setView('exam');
+          renderExamView();
+          showToast('已自動續寫先前的作答進度');
+          return;
+        } catch (_err) {
+          // fallback to starting fresh below
+        }
+      }
+
+      await startNewExam(dispatch);
     } else {
       setView('home');
     }

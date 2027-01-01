@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#1d4ed8">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
-  <meta name="description" content="臺中市豐原區南陽國小三～五年級多元題型平板測驗系統，支援 8 種真實國小考卷題型、手寫算式、英語離線朗讀與 PWA 離線使用。">
+  <meta name="description" content="臺中市豐原區南陽國小三～五年級多元題型平板測驗系統，支援家長自由切換康軒／翰林／南一版本、8 種國小考卷題型、手寫算式保存、英語離線朗讀與 PWA 離線使用。">
   <title>南陽國小三～五年級多元題型平板測驗系統</title>
   <link rel="manifest" href="./manifest.json">
   <link rel="icon" href="./icons/icon.svg" type="image/svg+xml">
@@ -22,11 +22,11 @@
         </button>
         <div class="brand-group">
           <span class="brand-title" id="topBarTitle">南陽國小多元題型平板測驗系統</span>
-          <span class="brand-sub" id="topBarSub">臺中市豐原區南陽國小</span>
+          <span class="brand-sub" id="topBarSub">臺中市豐原區南陽國小・版本解耦測驗引擎</span>
         </div>
       </div>
       <div class="top-bar-right">
-        <span id="lockBadge" class="badge badge-lock hidden" title="鎖定作答模式：交卷前無法返回首頁或切換科目">🔒 鎖定作答</span>
+        <span id="lockBadge" class="badge badge-lock hidden" title="鎖定作答模式：交卷前隱藏回首頁與版本切換">🔒 鎖定作答</span>
         <span id="networkBadge" class="badge badge-online" aria-live="polite">● 線上</span>
         <button id="btnViewMode" type="button" class="btn btn-outline btn-sm hidden">
           📄 整頁試卷模式
@@ -36,23 +36,23 @@
 
     <!-- 主內容區 -->
     <main class="main-container">
-      <!-- ==================== 畫面一：家長選科派卷首頁 ==================== -->
+      <!-- ==================== 畫面一：家長版本設定與一鍵派卷首頁 ==================== -->
       <section id="viewHome" class="view-section">
         <div class="hero-card">
           <div class="hero-text">
-            <p class="hero-eyebrow">臺中市豐原區南陽國小・108 課綱平板測驗</p>
+            <p class="hero-eyebrow">臺中市豐原區南陽國小・108 課綱分版本平板測驗</p>
             <h1 class="hero-title">三～五年級多元題型測驗與派卷中心</h1>
             <p class="hero-desc">
-              支援 8 種真實國小考卷題型（單選、是非、複選、填充拼字、配合、句子排序、數學手寫算式、造句簡答）、英語離線語音朗讀與家長人工複核。
+              家長可依年級與學期自由設定各科教科書版本（康軒／翰林／南一），按需載入嚴格對齊範圍的題庫，絕不以他版替代缺題。
             </p>
           </div>
           <div class="hero-stats" id="heroStats">
             <div class="stat-pill">
-              <span class="stat-num" id="statTotalBanks">15</span>
-              <span class="stat-label">科別題庫</span>
+              <span class="stat-num" id="statTotalBanks">0</span>
+              <span class="stat-label">已建置版本卷</span>
             </div>
             <div class="stat-pill">
-              <span class="stat-num" id="statTotalQuestions">150</span>
+              <span class="stat-num" id="statTotalQuestions">0</span>
               <span class="stat-label">示範總題數</span>
             </div>
           </div>
@@ -70,35 +70,58 @@
           </div>
         </div>
 
-        <!-- 家長派卷設定卡 -->
+        <!-- 家長版本設定與派卷設定卡 -->
         <div class="card dispatcher-card">
           <div class="card-header">
-            <h2 class="card-title">📋 家長選科與一鍵派卷</h2>
-            <span class="card-hint">選擇年級、科目與題數後，可直接練習或複製鎖定連結給孩子</span>
+            <div>
+              <h2 class="card-title">📋 家長版本設定與一鍵派卷</h2>
+              <p class="card-hint">依序選擇年級、學期、各科出版社版本與派卷範圍，系統會自動記住版本偏好</p>
+            </div>
           </div>
 
-          <!-- 步驟 1：年級 -->
+          <!-- 步驟 1 & 2：年級與學期 -->
+          <div class="grade-sem-row">
+            <div class="form-group" style="margin-bottom:0;">
+              <label class="form-label">1. 選擇年級</label>
+              <div id="gradeSelector" class="grade-grid" role="radiogroup" aria-label="選擇年級"></div>
+            </div>
+            <div class="form-group" style="margin-bottom:0;">
+              <label class="form-label">2. 選擇學期</label>
+              <div id="semesterSelector" class="semester-grid" role="radiogroup" aria-label="選擇學期"></div>
+            </div>
+          </div>
+
+          <!-- 步驟 3：五科各別版本設定卡片 -->
+          <div class="form-group" style="margin-top:20px;">
+            <div class="section-inline-header">
+              <div>
+                <label class="form-label" style="margin-bottom:2px;">3. 五科教科書版本設定（點擊即可自由切換並自動記憶）</label>
+                <p class="helper-text" style="margin-top:0;">綠點表示該版本已建置題庫；若選到尚未建置之版本，絕不會偷偷混用他版題目。</p>
+              </div>
+              <button id="btnResetVersions" type="button" class="btn btn-ghost btn-sm">
+                ↺ 重設為預設版本
+              </button>
+            </div>
+            <div id="versionMatrix" class="version-matrix"></div>
+          </div>
+
+          <!-- 步驟 4：選擇派卷科目 -->
           <div class="form-group">
-            <label class="form-label">1. 選擇年級</label>
-            <div id="gradeSelector" class="grade-grid" role="radiogroup" aria-label="選擇年級"></div>
+            <label class="form-label">4. 選擇本次派卷範圍（單科或五科綜合）</label>
+            <div id="subjectSelector" class="subject-grid" role="radiogroup" aria-label="選擇派卷範圍"></div>
+            <div id="dispatchStatusAlert" class="dispatch-alert hidden" role="status"></div>
           </div>
 
-          <!-- 步驟 2：科目 -->
-          <div class="form-group">
-            <label class="form-label">2. 選擇科目（顯示各科版本與題數）</label>
-            <div id="subjectSelector" class="subject-grid" role="radiogroup" aria-label="選擇科目"></div>
-          </div>
-
-          <!-- 步驟 3：題數與洗牌 -->
+          <!-- 步驟 5：題數與洗牌 -->
           <div class="form-row-split">
             <div class="form-group">
-              <label class="form-label">3. 測驗題數</label>
+              <label class="form-label">5. 測驗題數</label>
               <div id="countSelector" class="pill-group" role="radiogroup" aria-label="選擇題數"></div>
               <p id="countHint" class="helper-text"></p>
             </div>
 
             <div class="form-group">
-              <label class="form-label">4. 出題選項</label>
+              <label class="form-label">6. 出題選項</label>
               <label class="toggle-card" for="chkShuffle">
                 <input type="checkbox" id="chkShuffle" checked>
                 <span class="toggle-switch" aria-hidden="true"></span>
@@ -113,7 +136,7 @@
           <!-- 派卷連結預覽與動作按鈕 -->
           <div class="dispatch-panel">
             <div class="share-url-box">
-              <span class="share-url-label">🔒 孩子專用派卷連結（開啟即鎖定科目，作答期間 100% 隱藏解答）</span>
+              <span class="share-url-label">🔒 孩子專用派卷連結（帶版本參數＋鎖定作答，作答期間 100% 隱藏解答）</span>
               <code id="shareUrlPreview" class="share-url-code"></code>
             </div>
             <div class="dispatch-actions">
@@ -134,17 +157,17 @@
         <div class="home-bottom-grid">
           <div class="card mistake-summary-card" id="mistakeSection">
             <div class="card-header">
-              <h2 class="card-title">📕 累積錯題本（<span id="mistakeGradeLabel">三年級</span>）</h2>
+              <h2 class="card-title">📕 累積錯題本（<span id="mistakeScopeLabel">五年級上學期</span>）</h2>
               <span class="badge badge-danger" id="mistakeCountBadge">0 題</span>
             </div>
-            <p class="card-desc">答錯或待訂正的題目會自動收錄；重考答對後將自動移出錯題本。</p>
+            <p class="card-desc">依「年級＋學期＋出版社版本」獨立累積錯題；重考答對後自動移出。</p>
             <div id="mistakeSubjectPills" class="mistake-pills"></div>
             <div class="card-actions">
               <button id="btnPracticeMistakes" type="button" class="btn btn-danger" disabled>
                 🔁 只重考錯題
               </button>
               <button id="btnOpenMistakeView" type="button" class="btn btn-outline">
-                📖 檢視錯題清單
+                📖 檢視分版本錯題
               </button>
             </div>
           </div>
@@ -175,6 +198,8 @@
             <span id="examModeLabel" class="exam-mode-label">單題專注模式</span>
           </div>
         </div>
+
+        <div id="examVersionDetailBar" class="exam-version-detail hidden"></div>
 
         <!-- 題目容器（單題專注 / 整頁試卷共用） -->
         <div id="examQuestionsContainer" class="exam-questions-container"></div>
@@ -223,21 +248,22 @@
         <div id="resultReviewList" class="result-review-list"></div>
       </section>
 
-      <!-- ==================== 畫面四：累積錯題本檢視 ==================== -->
+      <!-- ==================== 畫面四：分年級與分版本累積錯題本 ==================== -->
       <section id="viewMistakes" class="view-section hidden">
         <div class="card">
           <div class="card-header">
             <div>
-              <h2 class="card-title">📕 累積錯題本 — <span id="mistakeViewGradeTitle">三年級</span></h2>
-              <p class="card-hint">此處僅顯示待複習的題目來源與答錯次數，點「開始重考」即可檢驗是否學會。</p>
+              <h2 class="card-title">📕 累積錯題本 — <span id="mistakeViewScopeTitle">五年級上學期</span></h2>
+              <p class="card-hint">依年級、學期與出版社版本獨立記錄，可篩選特定版本或科目重考。</p>
             </div>
             <div class="card-actions-inline">
-              <button id="btnMistakeViewStart" type="button" class="btn btn-danger">🔁 開始重考錯題</button>
-              <button id="btnMistakeViewClear" type="button" class="btn btn-ghost btn-sm">🗑️ 清空本年級錯題</button>
+              <button id="btnMistakeViewStart" type="button" class="btn btn-danger">🔁 開始重考篩選錯題</button>
+              <button id="btnMistakeViewClear" type="button" class="btn btn-ghost btn-sm">🗑️ 清空本學期錯題</button>
             </div>
           </div>
 
-          <div id="mistakeViewFilter" class="pill-group" style="margin-bottom: 16px;"></div>
+          <div id="mistakePublisherFilter" class="pill-group" style="margin-bottom: 10px;"></div>
+          <div id="mistakeSubjectFilter" class="pill-group" style="margin-bottom: 16px;"></div>
           <div id="mistakeViewList" class="mistake-view-list"></div>
         </div>
       </section>
@@ -284,7 +310,7 @@
       </div>
     </div>
 
-    <!-- 通用確認對話框（取代原生 confirm，避免平板 PWA 模式異常） -->
+    <!-- 通用確認對話框 -->
     <div id="confirmModal" class="modal-backdrop hidden no-print" role="dialog" aria-modal="true" aria-labelledby="confirmTitle">
       <div class="modal-dialog">
         <div class="modal-header">
@@ -301,28 +327,20 @@
       </div>
     </div>
 
+    <!-- 動態載入遮罩 -->
+    <div id="loadingOverlay" class="loading-overlay hidden no-print" role="status" aria-live="polite">
+      <div class="loading-box">
+        <div class="loading-spinner" aria-hidden="true"></div>
+        <span id="loadingText">正在載入指定版本題庫…</span>
+      </div>
+    </div>
+
     <!-- 訊息提示 Toast -->
     <div id="toast" class="toast hidden no-print" role="status" aria-live="polite"></div>
   </div>
 
-  <!-- 題庫註冊表與 15 個示範題庫檔（全相對路徑，零外部 CDN） -->
+  <!-- 僅載入註冊表與核心引擎；各版本題庫改由引擎依需求動態按需載入 -->
   <script src="./data/registry.js"></script>
-  <script src="./data/g3/chinese.js"></script>
-  <script src="./data/g3/math.js"></script>
-  <script src="./data/g3/science.js"></script>
-  <script src="./data/g3/social.js"></script>
-  <script src="./data/g3/english.js"></script>
-  <script src="./data/g4/chinese.js"></script>
-  <script src="./data/g4/math.js"></script>
-  <script src="./data/g4/science.js"></script>
-  <script src="./data/g4/social.js"></script>
-  <script src="./data/g4/english.js"></script>
-  <script src="./data/g5/chinese.js"></script>
-  <script src="./data/g5/math.js"></script>
-  <script src="./data/g5/science.js"></script>
-  <script src="./data/g5/social.js"></script>
-  <script src="./data/g5/english.js"></script>
-  <!-- 核心測驗引擎 -->
   <script src="./js/engine.js"></script>
 </body>
 </html>

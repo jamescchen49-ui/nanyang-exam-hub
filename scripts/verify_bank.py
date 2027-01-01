@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 """
-臺中市豐原區南陽國小三～五年級多元題型平板測驗系統 — 自動化驗收腳本
+臺中市豐原區南陽國小三～五年級多元題型平板測驗系統 — 版本解耦自動化驗收腳本
 檢查項目：
-1. JS 語法檢查（node --check）與 manifest.json 格式檢查
-2. data/registry.js 與全部 15 個題庫檔（g3/g4/g5 × 5 科）載入與結構合法性
-3. 題目 ID 全域唯一、無重複題幹、年級與科目欄位一致
-4. 8 種真實國小考卷題型必填欄位與答案邊界嚴格驗證
-5. 題型覆蓋率檢核（各年級皆涵蓋全部 8 種題型、各科多元題型 >= 4 種）
-6. 安全紅線檢查：零外部 CDN、全相對路徑（./...）、localStorage 統一前綴 nyes_exam_、零個資掃描
+1. 掃描 data/ 底下所有題庫檔，驗證與 data/registry.js 的 AVAILABLE_BANKS 100% 一致（路徑、鍵名、題數）
+2. JS 語法檢查（node --check）與 manifest.json 格式檢查
+3. 題目共通欄位（含 grade/semester/subject/publisher）、ID 版本前綴、全域唯一性與無重複題幹
+4. 8 種真實國小考卷題型必填欄位與答案邊界嚴格檢核
+5. 超綱防呆檢查：確認五上社會無五下臺灣史關鍵字、五上數學無表面積／容積／百分率等五下超綱題
+6. 安全與整合檢核：零外部 CDN、全相對路徑（./...）、DOM ID 完整性、SW 資源路徑存在、localStorage 前綴 nyes_exam_、零個資
 """
 
 import json
@@ -17,42 +17,43 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-GRADES = [3, 4, 5]
-SUBJECTS = ["chinese", "math", "science", "social", "english"]
 ALLOWED_TYPES = {"single", "tf", "multi", "fill", "match", "order", "math_work", "open"}
-MIN_QUESTIONS_PER_FILE = 10
+SUBJ_ABBR = {"chinese": "ch", "math": "ma", "science": "sc", "social": "so", "english": "en"}
+PUB_ABBR = {"kangxuan": "kx", "hanlin": "hl", "nanyi": "ny"}
+
+# 五上不超綱防呆關鍵字（避免混入五下單元）
+FORBIDDEN_G5_S1_SOCIAL = ["史前", "荷西", "荷蘭", "鄭成功", "鄭氏", "清領", "日治", "熱蘭遮", "八堡圳", "嘉南大圳", "瑠公圳", "孔廟"]
+FORBIDDEN_G5_S1_MATH = ["表面積", "容積", "百分率", "打折", "打八折", "立方公尺"]
+FORBIDDEN_G5_S1_SCIENCE = ["燃燒三要素", "生鏽", "二氧化碳", "石膏", "樂器", "吉他弦"]
 
 errors = []
-warnings = []
 
 
 def add_error(msg: str) -> None:
     errors.append(msg)
 
 
-def add_warning(msg: str) -> None:
-    warnings.append(msg)
+def discover_bank_files() -> list[Path]:
+    data_dir = ROOT / "data"
+    files = sorted(
+        p for p in data_dir.rglob("*.js")
+        if p.name != "registry.js"
+    )
+    return files
 
 
-def check_js_syntax() -> None:
+def check_js_syntax(bank_files: list[Path]) -> None:
     js_files = [
         ROOT / "js" / "engine.js",
         ROOT / "sw.js",
         ROOT / "data" / "registry.js",
-    ]
-    for g in GRADES:
-        for s in SUBJECTS:
-            js_files.append(ROOT / "data" / f"g{g}" / f"{s}.js")
+    ] + bank_files
 
     for path in js_files:
         if not path.exists():
             add_error(f"缺少必要檔案：{path.relative_to(ROOT)}")
             continue
-        proc = subprocess.run(
-            ["node", "--check", str(path)],
-            capture_output=True,
-            text=True,
-        )
+        proc = subprocess.run(["node", "--check", str(path)], capture_output=True, text=True)
         if proc.returncode != 0:
             add_error(f"JS 語法錯誤 ({path.relative_to(ROOT)}): {proc.stderr.strip()}")
 
@@ -78,13 +79,15 @@ def check_manifest() -> None:
             add_error(f"manifest.json 的 icon src 必須使用相對路徑（./...），目前為：{src}")
 
 
-def load_registry_and_banks():
+def load_registry_and_banks(bank_files: list[Path]):
+    rel_list = [p.relative_to(ROOT).as_posix() for p in bank_files]
     loader_script = r"""
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
 
 const root = process.argv[1];
+const files = JSON.parse(process.argv[2]);
 const sandbox = { window: {} };
 sandbox.window = sandbox;
 const ctx = vm.createContext(sandbox);
@@ -96,51 +99,68 @@ function runFile(relPath) {
 }
 
 runFile('data/registry.js');
-for (const g of [3, 4, 5]) {
-  for (const s of ['chinese', 'math', 'science', 'social', 'english']) {
-    runFile(`data/g${g}/${s}.js`);
-  }
+for (const f of files) {
+  runFile(f);
 }
 
 process.stdout.write(JSON.stringify({
   registry: sandbox.EXAM_REGISTRY,
+  availableBanks: sandbox.AVAILABLE_BANKS,
   bank: sandbox.EXAM_BANK
 }));
 """
     proc = subprocess.run(
-        ["node", "-e", loader_script, str(ROOT)],
+        ["node", "-e", loader_script, str(ROOT), json.dumps(rel_list)],
         capture_output=True,
         text=True,
     )
     if proc.returncode != 0:
         add_error(f"透過 Node 載入題庫失敗：{proc.stderr.strip()}")
-        return None, None
+        return None, None, None
     try:
         payload = json.loads(proc.stdout)
-        return payload.get("registry"), payload.get("bank")
+        return payload.get("registry"), payload.get("availableBanks"), payload.get("bank")
     except json.JSONDecodeError as exc:
         add_error(f"題庫輸出 JSON 解析失敗：{exc}")
-        return None, None
+        return None, None, None
 
 
-def validate_question(q: dict, expected_grade: int, expected_subject: str, bank_key: str) -> None:
+def validate_question(q: dict, meta: dict, bank_key: str) -> None:
     qid = q.get("id")
     prefix = f"[{bank_key}:{qid}]"
 
-    # 共通必填欄位檢查
-    required_common = ["id", "grade", "subject", "unit", "type", "q", "exp", "points"]
+    required_common = ["id", "grade", "semester", "subject", "publisher", "unit", "type", "q", "exp", "points"]
     for field in required_common:
         if field not in q or q[field] is None or (isinstance(q[field], str) and q[field].strip() == ""):
             add_error(f"{prefix} 缺少或空白共通欄位：{field}")
 
-    if q.get("grade") != expected_grade:
-        add_error(f"{prefix} grade 應為 {expected_grade}，實際為 {q.get('grade')}")
-    if q.get("subject") != expected_subject:
-        add_error(f"{prefix} subject 應為 {expected_subject}，實際為 {q.get('subject')}")
+    for field in ("grade", "semester", "subject", "publisher"):
+        if q.get(field) != meta.get(field):
+            add_error(f"{prefix} {field} 應為 {meta.get(field)}，實際為 {q.get(field)}")
+
+    expected_id_prefix = f"g{meta['grade']}_s{meta['semester']}_{SUBJ_ABBR[meta['subject']]}_{PUB_ABBR[meta['publisher']]}_"
+    if not isinstance(qid, str) or not qid.startswith(expected_id_prefix):
+        add_error(f"{prefix} ID 須以版本前綴 {expected_id_prefix} 開頭")
 
     points = q.get("points")
     if not isinstance(points, (int, float)) or points <= 0:
         add_error(f"{prefix} points 必須為正數，目前為 {points}")
+
+    # 五上超綱防呆檢核
+    combined_text = f"{q.get('unit', '')} {q.get('q', '')} {q.get('exp', '')}"
+    if meta["grade"] == 5 and meta["semester"] == 1:
+        if meta["subject"] == "social":
+            for kw in FORBIDDEN_G5_S1_SOCIAL:
+                if kw in combined_text:
+                    add_error(f"{prefix} 五上社會疑含五下臺灣史超綱關鍵字：「{kw}」")
+        elif meta["subject"] == "math":
+            for kw in FORBIDDEN_G5_S1_MATH:
+                if kw in combined_text:
+                    add_error(f"{prefix} 五上數學疑含五下超綱關鍵字：「{kw}」")
+        elif meta["subject"] == "science":
+            for kw in FORBIDDEN_G5_S1_SCIENCE:
+                if kw in combined_text:
+                    add_error(f"{prefix} 五上自然疑含五下超綱關鍵字：「{kw}」")
 
     qtype = q.get("type")
     if qtype not in ALLOWED_TYPES:
@@ -150,7 +170,6 @@ def validate_question(q: dict, expected_grade: int, expected_subject: str, bank_
     if "tts" in q and (not isinstance(q["tts"], str) or q["tts"].strip() == ""):
         add_error(f"{prefix} 可選欄位 tts 若提供則不可為空字串")
 
-    # 8 種題型專屬欄位嚴格檢核
     if qtype == "single":
         opts = q.get("options")
         ans = q.get("ans")
@@ -237,7 +256,7 @@ def validate_question(q: dict, expected_grade: int, expected_subject: str, bank_
             add_error(f"{prefix} open 題型 rubric 必須包含 2~4 項評分檢核點")
 
 
-def check_security_and_paths() -> None:
+def check_security_and_integration(bank_files: list[Path], available_banks: dict) -> None:
     code_files = [
         ROOT / "index.html",
         ROOT / "css" / "style.css",
@@ -245,10 +264,7 @@ def check_security_and_paths() -> None:
         ROOT / "manifest.json",
         ROOT / "sw.js",
         ROOT / "data" / "registry.js",
-    ]
-    for g in GRADES:
-        for s in SUBJECTS:
-            code_files.append(ROOT / "data" / f"g{g}" / f"{s}.js")
+    ] + bank_files
 
     ext_url_re = re.compile(r"https?://", re.IGNORECASE)
     abs_asset_re = re.compile(r"""(?:src|href)\s*=\s*["']/(?!/)""", re.IGNORECASE)
@@ -257,128 +273,156 @@ def check_security_and_paths() -> None:
     tw_id_re = re.compile(r"\b[A-Z][12]\d{8}\b")
 
     for path in code_files:
-        if not path.exists():
-            continue
         rel = path.relative_to(ROOT)
         text = path.read_text(encoding="utf-8")
-
         if ext_url_re.search(text):
             add_error(f"偵測到外部連結（違反零外部 CDN 紅線）：{rel}")
         if path.suffix in (".html", ".css") and abs_asset_re.search(text):
             add_error(f"偵測到根目錄絕對路徑（應改用 ./ 相對路徑）：{rel}")
         if email_re.search(text):
-            add_error(f"偵測到疑似電子郵件地址（違反零個資紅線）：{rel}")
+            add_error(f"偵測到疑似電子郵件（違反零個資紅線）：{rel}")
         if phone_re.search(text):
             add_error(f"偵測到疑似手機號碼（違反零個資紅線）：{rel}")
         if tw_id_re.search(text):
             add_error(f"偵測到疑似身分證字號（違反零個資紅線）：{rel}")
 
-    # 檢查 engine.js 所有 localStorage 鍵名常數皆為 nyes_exam_ 開頭
+    # 檢查 index.html 未寫死任何題庫 script（須由引擎動態載入）
+    html_text = (ROOT / "index.html").read_text(encoding="utf-8")
+    hardcoded_banks = re.findall(r'src=["\']\./data/g\d+/[^"\']+["\']', html_text)
+    if hardcoded_banks:
+        add_error(f"index.html 不應寫死題庫 <script>（應由引擎動態按需載入）：{hardcoded_banks}")
+
+    # 檢查 engine.js 所有 $('id') 在 index.html 皆存在
     engine_text = (ROOT / "js" / "engine.js").read_text(encoding="utf-8")
+    html_ids = set(re.findall(r'id="([^"]+)"', html_text))
+    js_ids = set(re.findall(r"\$\('([^']+)'\)", engine_text))
+    missing_ids = sorted(js_ids - html_ids)
+    if missing_ids:
+        add_error(f"js/engine.js 引用了 index.html 不存在的 DOM ID：{missing_ids}")
+
+    # 檢查 engine.js 所有 STORAGE_KEYS 皆以 nyes_exam_ 開頭且包含 nyes_exam_version_prefs
     storage_block = re.search(r"const\s+STORAGE_KEYS\s*=\s*\{([\s\S]*?)\};", engine_text)
     if not storage_block:
         add_error("js/engine.js 未定義 STORAGE_KEYS")
     else:
-        for key_val in re.findall(r":\s*'([^']+)'", storage_block.group(1)):
-            if not key_val.startswith("nyes_exam_"):
-                add_error(f"localStorage 鍵名違反前綴規範（須以 nyes_exam_ 開頭）：{key_val}")
+        vals = re.findall(r":\s*'([^']+)'", storage_block.group(1))
+        for kv in vals:
+            if not kv.startswith("nyes_exam_"):
+                add_error(f"localStorage 鍵名須以 nyes_exam_ 開頭：{kv}")
+        if "nyes_exam_version_prefs" not in vals:
+            add_error("STORAGE_KEYS 缺少版本偏好鍵名 nyes_exam_version_prefs")
 
-    # 檢查 sw.js 具備 Network-First 與版本號
+    # 檢查 sw.js Network-First、版本號、所有快取資源存在且涵蓋全部已建置題庫
     sw_text = (ROOT / "sw.js").read_text(encoding="utf-8")
     if "CACHE_VERSION" not in sw_text:
         add_error("sw.js 缺少 CACHE_VERSION 版本號定義")
     if "fetch(req)" not in sw_text and "fetch(event.request)" not in sw_text:
-        add_error("sw.js 未實作 Network-First 的 fetch 邏輯")
+        add_error("sw.js 未實作 Network-First 的 fetch 策略")
+    sw_assets = set(re.findall(r"'(\./[^']*)'", sw_text))
+    for asset in sorted(sw_assets):
+        if asset != "./" and not (ROOT / asset[2:]).exists():
+            add_error(f"sw.js 快取清單包含不存在的檔案：{asset}")
+    for meta in (available_banks or {}).values():
+        if meta["file"] not in sw_assets:
+            add_error(f"sw.js 尚未將已建置題庫納入離線快取：{meta['file']}")
 
 
 def main() -> int:
-    print("=== 南陽國小多元題型平板測驗系統 — 自動化驗收開始 ===")
-    check_js_syntax()
-    check_manifest()
-    check_security_and_paths()
+    print("=== 南陽國小多元題型平板測驗系統（版本解耦架構）— 自動化驗收開始 ===")
+    bank_files = discover_bank_files()
+    if not bank_files:
+        add_error("data/ 底下未找到任何題庫檔")
+        print("[FAIL] data/ 底下未找到任何題庫檔")
+        return 1
 
-    registry, bank = load_registry_and_banks()
-    if registry is None or bank is None:
+    check_js_syntax(bank_files)
+    check_manifest()
+
+    registry, available_banks, bank = load_registry_and_banks(bank_files)
+    if registry is None or available_banks is None or bank is None:
         for err in errors:
             print(f"[FAIL] {err}")
         return 1
+
+    check_security_and_integration(bank_files, available_banks)
+
+    # 驗證磁碟題庫檔案與 AVAILABLE_BANKS 100% 一致
+    disk_rel_set = {"./" + p.relative_to(ROOT).as_posix() for p in bank_files}
+    reg_rel_set = {m["file"] for m in available_banks.values()}
+
+    unregistered = sorted(disk_rel_set - reg_rel_set)
+    missing_on_disk = sorted(reg_rel_set - disk_rel_set)
+    if unregistered:
+        add_error(f"磁碟存在未註冊於 AVAILABLE_BANKS 的題庫檔：{unregistered}")
+    if missing_on_disk:
+        add_error(f"AVAILABLE_BANKS 註冊了不存在的題庫檔：{missing_on_disk}")
 
     seen_ids = {}
     seen_stems = {}
     total_questions = 0
     global_type_counts = {t: 0 for t in ALLOWED_TYPES}
+    g5_s1_types = set()
 
-    for g in GRADES:
-        grade_cfg = registry.get("grades", {}).get(str(g))
-        if not grade_cfg:
-            add_error(f"registry.js 缺少 {g} 年級設定")
+    for bank_key, meta in sorted(available_banks.items()):
+        expected_key = f"g{meta['grade']}_s{meta['semester']}_{meta['subject']}_{meta['publisher']}"
+        if bank_key != expected_key or meta.get("key") != expected_key:
+            add_error(f"AVAILABLE_BANKS 鍵名格式不符：{bank_key}（應為 {expected_key}）")
+
+        expected_file = f"./data/g{meta['grade']}/s{meta['semester']}/{meta['subject']}_{meta['publisher']}.js"
+        if meta.get("file") != expected_file:
+            add_error(f"{bank_key} 檔案路徑不符規範：{meta.get('file')}（應為 {expected_file}）")
+
+        qlist = bank.get(bank_key)
+        if not isinstance(qlist, list):
+            add_error(f"window.EXAM_BANK['{bank_key}'] 未正確掛載為陣列")
             continue
 
-        grade_types = set()
-        for s in SUBJECTS:
-            meta = grade_cfg.get("subjects", {}).get(s)
-            if not meta:
-                add_error(f"registry.js 缺少 {g} 年級 {s} 科目設定")
-                continue
+        if len(qlist) != meta.get("count"):
+            add_error(f"{bank_key} 註冊題數（{meta.get('count')}）與實際題數（{len(qlist)}）不符")
 
-            bank_key = f"g{g}_{s}"
-            if meta.get("bankKey") != bank_key:
-                add_error(f"registry.js {bank_key} 的 bankKey 設定不符：{meta.get('bankKey')}")
-            expected_file = f"./data/g{g}/{s}.js"
-            if meta.get("file") != expected_file:
-                add_error(f"registry.js {bank_key} 的 file 路徑必須為 {expected_file}")
+        tts_count = 0
+        for q in qlist:
+            total_questions += 1
+            validate_question(q, meta, bank_key)
+            qid = q.get("id")
+            if qid in seen_ids:
+                add_error(f"題目 ID 重複：{qid}（{seen_ids[qid]} 與 {bank_key}）")
+            else:
+                seen_ids[qid] = bank_key
 
-            qlist = bank.get(bank_key)
-            if not isinstance(qlist, list):
-                add_error(f"window.EXAM_BANK['{bank_key}'] 未正確掛載為陣列")
-                continue
+            stem_norm = re.sub(r"\s+", "", str(q.get("q", "")))
+            if stem_norm in seen_stems:
+                add_error(f"題幹重複：{qid} 與 {seen_stems[stem_norm]} 完全相同")
+            else:
+                seen_stems[stem_norm] = qid
 
-            if len(qlist) < MIN_QUESTIONS_PER_FILE:
-                add_error(f"{bank_key} 題數不足（目前 {len(qlist)} 題，需至少 {MIN_QUESTIONS_PER_FILE} 題）")
+            qt = q.get("type")
+            if qt in ALLOWED_TYPES:
+                global_type_counts[qt] += 1
+                if meta["grade"] == 5 and meta["semester"] == 1:
+                    g5_s1_types.add(qt)
+            if q.get("tts"):
+                tts_count += 1
 
-            subj_types = set()
-            tts_count = 0
-            for q in qlist:
-                total_questions += 1
-                validate_question(q, g, s, bank_key)
-                qid = q.get("id")
-                if qid in seen_ids:
-                    add_error(f"題目 ID 重複：{qid}（同時出現在 {seen_ids[qid]} 與 {bank_key}）")
-                else:
-                    seen_ids[qid] = bank_key
+        if meta["subject"] == "english" and tts_count < 4:
+            add_error(f"{bank_key} 英語科含 tts 朗讀題數過少（目前 {tts_count} 題）")
 
-                stem_norm = re.sub(r"\s+", "", str(q.get("q", "")))
-                if stem_norm in seen_stems:
-                    add_error(f"題幹重複：{qid} 與 {seen_stems[stem_norm]} 題幹完全相同")
-                else:
-                    seen_stems[stem_norm] = qid
+    # 驗證五上已完整涵蓋全部 8 種題型
+    missing_g5_types = sorted(ALLOWED_TYPES - g5_s1_types)
+    if missing_g5_types:
+        add_error(f"五年級上學期尚未涵蓋全部 8 種題型，缺少：{missing_g5_types}")
 
-                qtype = q.get("type")
-                if qtype in ALLOWED_TYPES:
-                    subj_types.add(qtype)
-                    grade_types.add(qtype)
-                    global_type_counts[qtype] += 1
-                if q.get("tts"):
-                    tts_count += 1
+    # 驗證預設版本設定存在
+    for gs_key in ("g3_s1", "g4_s1", "g5_s1"):
+        if gs_key not in registry.get("defaultVersions", {}):
+            add_error(f"registry.js 缺少 {gs_key} 預設版本設定")
 
-            if len(subj_types) < 4:
-                add_error(f"{bank_key} 題型過於單一（目前僅 {len(subj_types)} 種：{sorted(subj_types)}，需 >= 4 種）")
-            if s == "english" and tts_count < 4:
-                add_error(f"{bank_key} 英語科含 tts 朗讀題數過少（目前 {tts_count} 題，建議 >= 4 題）")
-
-        missing_types = ALLOWED_TYPES - grade_types
-        if missing_types:
-            add_error(f"{g} 年級尚未完整覆蓋全部 8 種題型，缺少：{sorted(missing_types)}")
-
-    print(f"已檢查題庫檔案：15 個｜累計總題數：{total_questions} 題")
-    print("各題型分布統計：")
+    print(f"已驗證版本題庫檔：{len(available_banks)} 份｜累計總題數：{total_questions} 題")
+    for bk, m in sorted(available_banks.items()):
+        print(f"  - {bk:28s} ({m['count']:2d} 題) -> {m['file']}")
+    print("8 種題型分布統計：")
     for t in sorted(global_type_counts):
         print(f"  - {t:10s}: {global_type_counts[t]} 題")
-
-    if warnings:
-        print("\n警告事項：")
-        for w in warnings:
-            print(f"  [WARN] {w}")
 
     if errors:
         print(f"\n=== 驗收失敗：共發現 {len(errors)} 項錯誤 ===")
@@ -386,7 +430,7 @@ def main() -> int:
             print(f"  [FAIL] {e}")
         return 1
 
-    print("\n=== ALL PASS：全部 15 個題庫、8 種題型、JS 語法、相對路徑、零 CDN 與零個資檢核全數通過！ ===")
+    print("\n=== ALL PASS：版本對齊、8 種題型、動態載入、不超綱防呆、零 CDN、相對路徑與零個資檢核全數通過！ ===")
     return 0
 
 

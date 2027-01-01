@@ -1,5 +1,5 @@
 /* 南陽國小平板測驗系統 Service Worker — Network-First（網路優先、離線退回快取） */
-const CACHE_VERSION = 'nyes-exam-v1.0.0';
+const CACHE_VERSION = 'nyes-exam-v2.0.0';
 const CORE_ASSETS = [
   './',
   './index.html',
@@ -8,21 +8,14 @@ const CORE_ASSETS = [
   './manifest.json',
   './icons/icon.svg',
   './data/registry.js',
-  './data/g3/chinese.js',
-  './data/g3/math.js',
-  './data/g3/science.js',
-  './data/g3/social.js',
-  './data/g3/english.js',
-  './data/g4/chinese.js',
-  './data/g4/math.js',
-  './data/g4/science.js',
-  './data/g4/social.js',
-  './data/g4/english.js',
-  './data/g5/chinese.js',
-  './data/g5/math.js',
-  './data/g5/science.js',
-  './data/g5/social.js',
-  './data/g5/english.js'
+  './data/g5/s1/chinese_nanyi.js',
+  './data/g5/s1/math_kangxuan.js',
+  './data/g5/s1/math_hanlin.js',
+  './data/g5/s1/science_kangxuan.js',
+  './data/g5/s1/social_kangxuan.js',
+  './data/g5/s1/english_kangxuan.js',
+  './data/g3/s1/chinese_kangxuan.js',
+  './data/g3/s1/math_hanlin.js'
 ];
 
 self.addEventListener('install', (event) => {
@@ -56,7 +49,7 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
 
-  // Network-First：優先向網路抓取最新版並更新快取；離線或失敗時退回快取
+  // Network-First：優先向網路抓取最新版並寫回快取；離線時退回本地快取
   event.respondWith(
     fetch(req)
       .then((networkRes) => {
@@ -72,7 +65,7 @@ self.addEventListener('fetch', (event) => {
         const cached = await caches.match(req);
         if (cached) return cached;
 
-        // 帶查詢參數的派卷網址（例如 ?g=3&s=math&lock=1）離線時退回 index.html
+        // 帶查詢參數的派卷網址（例如 ?g=5&sem=1&s=chinese&v=nanyi&lock=1）離線時退回 index.html
         if (req.mode === 'navigate') {
           const fallbackIndex = await caches.match('./index.html');
           if (fallbackIndex) return fallbackIndex;
