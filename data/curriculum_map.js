@@ -398,16 +398,16 @@
         },
         math: {
           kangxuan: [
-            { id: 'u1', label: '第 1 單元 小數的加減', period: 'midterm', topicKeys: ['g5_decimal_add_sub'] },
+            { id: 'u1', label: '第 1 單元 多位小數的加減', period: 'midterm', topicKeys: ['g5_decimal_add_sub'] },
             { id: 'u2', label: '第 2 單元 因數與公因數', period: 'midterm', topicKeys: ['g5_factors_gcd'] },
             { id: 'u3', label: '第 3 單元 倍數與公倍數', period: 'midterm', topicKeys: ['g5_multiples_lcm'] },
-            { id: 'u4', label: '第 4 單元 擴分約分和通分', period: 'midterm', topicKeys: ['g5_fraction_equiv'] },
+            { id: 'u4', label: '第 4 單元 擴分、約分和通分', period: 'midterm', topicKeys: ['g5_fraction_equiv'] },
             { id: 'u5', label: '第 5 單元 多邊形與扇形', period: 'midterm', topicKeys: ['g5_polygon_sector'] },
             { id: 'u6', label: '第 6 單元 異分母分數的加減', period: 'final', topicKeys: ['g5_frac_diff_add_sub'] },
             { id: 'u7', label: '第 7 單元 線對稱圖形', period: 'final', topicKeys: ['g5_symmetry'] },
             { id: 'u8', label: '第 8 單元 整數四則運算', period: 'final', topicKeys: ['g5_int_four_ops'] },
-            { id: 'u9', label: '第 9 單元 面積（平行四邊形／三角形／梯形）', period: 'final', topicKeys: ['g5_area_shapes'] },
-            { id: 'u10', label: '第 10 單元 柱體錐體和球', period: 'final', topicKeys: ['g5_solid_shapes'] }
+            { id: 'u9', label: '第 9 單元 面積', period: 'final', topicKeys: ['g5_area_shapes'] },
+            { id: 'u10', label: '第 10 單元 柱體、錐體和球', period: 'final', topicKeys: ['g5_solid_shapes'] }
           ],
           hanlin: [
             { id: 'u1', label: '第 1 單元 折線圖', period: 'midterm', topicKeys: ['g5_line_graph'] },

@@ -1183,7 +1183,7 @@
       stem: `老師把 ${a} 個${item1}和 ${b} 個${item2}平均分給小朋友，每人分到的數量都要一樣多且剛好分完，最多可以分給幾位小朋友？`,
       ansNum: g,
       ansUnit: '位',
-      distractors: [g / 2, g * 2, Math.abs(b - a)],
+      distractors: [Math.max(2, Math.floor(g / 2)), g * 2, Math.abs(b - a)],
       steps: [`求 ${a} 和 ${b} 的最大公因數`, `${a} ＝ ${g} × ${m1}，${b} ＝ ${g} × ${m2}`, `最大公因數為 ${g}，最多可分給 ${g} 位小朋友`],
       exp: `${a} 和 ${b} 的最大公因數是 ${g}。`
     });

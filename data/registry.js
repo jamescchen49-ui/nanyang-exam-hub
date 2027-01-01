@@ -40,16 +40,16 @@
       count: 100,
       label: '康軒五上數學正式題庫',
       units: [
-        { id: 'u1', label: '第 1 單元 小數的加減', period: 'midterm', count: 10 },
+        { id: 'u1', label: '第 1 單元 多位小數的加減', period: 'midterm', count: 10 },
         { id: 'u2', label: '第 2 單元 因數與公因數', period: 'midterm', count: 10 },
         { id: 'u3', label: '第 3 單元 倍數與公倍數', period: 'midterm', count: 10 },
-        { id: 'u4', label: '第 4 單元 擴分約分和通分', period: 'midterm', count: 10 },
+        { id: 'u4', label: '第 4 單元 擴分、約分和通分', period: 'midterm', count: 10 },
         { id: 'u5', label: '第 5 單元 多邊形與扇形', period: 'midterm', count: 10 },
         { id: 'u6', label: '第 6 單元 異分母分數的加減', period: 'final', count: 10 },
         { id: 'u7', label: '第 7 單元 線對稱圖形', period: 'final', count: 10 },
         { id: 'u8', label: '第 8 單元 整數四則運算', period: 'final', count: 10 },
-        { id: 'u9', label: '第 9 單元 面積（平行四邊形／三角形／梯形）', period: 'final', count: 10 },
-        { id: 'u10', label: '第 10 單元 柱體錐體和球', period: 'final', count: 10 }
+        { id: 'u9', label: '第 9 單元 面積', period: 'final', count: 10 },
+        { id: 'u10', label: '第 10 單元 柱體、錐體和球', period: 'final', count: 10 }
       ]
     },
     g5_s1_math_hanlin: {

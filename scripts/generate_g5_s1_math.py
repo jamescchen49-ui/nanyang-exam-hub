@@ -19,16 +19,16 @@ ROOT = Path(__file__).resolve().parent.parent
 OUT_FILE = ROOT / "data" / "g5" / "s1" / "math_kangxuan.js"
 
 UNITS = {
-    "u1": ("midterm", "第 1 單元 小數的加減"),
+    "u1": ("midterm", "第 1 單元 多位小數的加減"),
     "u2": ("midterm", "第 2 單元 因數與公因數"),
     "u3": ("midterm", "第 3 單元 倍數與公倍數"),
-    "u4": ("midterm", "第 4 單元 擴分約分和通分"),
+    "u4": ("midterm", "第 4 單元 擴分、約分和通分"),
     "u5": ("midterm", "第 5 單元 多邊形與扇形"),
     "u6": ("final", "第 6 單元 異分母分數的加減"),
     "u7": ("final", "第 7 單元 線對稱圖形"),
     "u8": ("final", "第 8 單元 整數四則運算"),
-    "u9": ("final", "第 9 單元 面積（平行四邊形／三角形／梯形）"),
-    "u10": ("final", "第 10 單元 柱體錐體和球"),
+    "u9": ("final", "第 9 單元 面積"),
+    "u10": ("final", "第 10 單元 柱體、錐體和球"),
 }
 
 
@@ -91,7 +91,7 @@ def make_q(unit_id: str, qtype: str, **kwargs) -> dict:
 
 
 def build_u1() -> list[dict]:
-    """第 1 單元 小數的加減（tf:1, single:2, fill:3, math_work:4）"""
+    """第 1 單元 多位小數的加減（tf:1, single:2, fill:3, math_work:4）"""
     qs = []
 
     # tf 1
@@ -104,19 +104,19 @@ def build_u1() -> list[dict]:
     ))
 
     # single 2
-    d1 = Decimal("3.047")
-    assert d1 == Decimal("3") + Decimal("0.04") + Decimal("0.007")
+    d1 = Decimal("3.0475")
+    assert d1 == Decimal("3") + Decimal("0.04") + Decimal("0.007") + Decimal("0.0005")
     qs.append(make_q(
         "u1", "single",
-        q="關於多位小數「3.047」的位值敘述，下列哪一項是正確的？",
+        q="關於多位小數「3.0475」的位值敘述，下列哪一項是正確的？",
         options=[
             "十分位數字是 4，百分位數字是 7",
-            "百分位數字是 4，表示 4 個 0.01",
+            "萬分位數字是 5，表示 5 個 0.0001",
             "千分位數字是 7，表示 7 個 0.01",
-            "3.047 讀作「三點零四十七」"
+            "3.0475 讀作「三點零四百七十五」"
         ],
         ans=1,
-        exp="3.047 的個位是 3、十分位是 0、百分位是 4（4 個 0.01）、千分位是 7（7 個 0.001），讀作「三點零四七」。"
+        exp="3.0475 的個位是 3、十分位是 0、百分位是 4（4 個 0.01）、千分位是 7（7 個 0.001）、萬分位是 5（5 個 0.0001），讀作「三點零四七五」。"
     ))
 
     a, b, c, d = Decimal("2.408"), Decimal("2.48"), Decimal("2.084"), Decimal("2.419")
@@ -130,17 +130,17 @@ def build_u1() -> list[dict]:
     ))
 
     # fill 3
-    v1 = Decimal("0.001") * 35
-    v2 = Decimal("4.258") + Decimal("1.742")
-    assert v1 == Decimal("0.035") and v2 == Decimal("6")
+    v1 = Decimal("0.0001") * 35
+    v2 = Decimal("4.2585") + Decimal("1.7415")
+    assert v1 == Decimal("0.0035") and v2 == Decimal("6")
     qs.append(make_q(
         "u1", "fill",
-        q="請完成下列多位小數的位值與加法計算：\n1. 35 個 0.001 合起來是多少？\n2. 4.258 ＋ 1.742 ＝（　　）",
+        q="請完成下列多位小數的位值與加法計算：\n1. 35 個 0.0001 合起來是多少？\n2. 4.2585 ＋ 1.7415 ＝（　　）",
         blanks=[
-            {"label": "1. 35 個 0.001", "placeholder": "輸入小數", "accept": [fmt_dec(v1)]},
-            {"label": "2. 4.258 ＋ 1.742", "placeholder": "輸入答案", "accept": ["6", "6.0", "6.000"]}
+            {"label": "1. 35 個 0.0001", "placeholder": "輸入小數", "accept": [fmt_dec(v1)]},
+            {"label": "2. 4.2585 ＋ 1.7415", "placeholder": "輸入答案", "accept": ["6", "6.0", "6.0000"]}
         ],
-        exp="35 個 0.001 是 0.035；4.258 ＋ 1.742 ＝ 6.000 ＝ 6。"
+        exp="35 個 0.0001 是 0.0035；4.2585 ＋ 1.7415 ＝ 6.0000 ＝ 6。"
     ))
 
     f2_a, f2_b = Decimal("5.069"), Decimal("5.07")
@@ -186,20 +186,20 @@ def build_u1() -> list[dict]:
         exp="8.300 － 2.475 ＝ 5.825。"
     ))
 
-    w2 = Decimal("12.648") + Decimal("7.595")
-    assert w2 == Decimal("20.243")
+    w2 = Decimal("12.6483") + Decimal("7.5948")
+    assert w2 == Decimal("20.2431")
     qs.append(make_q(
         "u1", "math_work",
-        q="【計算題】請對齊小數點計算下列三位小數加法：\n12.648 ＋ 7.595 ＝ ？",
+        q="【計算題】請對齊小數點計算下列四位小數加法：\n12.6483 ＋ 7.5948 ＝ ？",
         ans=[fmt_dec(w2)],
         ansUnit="",
         steps=[
-            "小數點對齊後從千分位加起：8 ＋ 5 ＝ 13（寫 3 進 1）",
-            "百分位：4 ＋ 9 ＋ 1 ＝ 14（寫 4 進 1）",
+            "小數點對齊後從萬分位加起：3 ＋ 8 ＝ 11（寫 1 進 1）",
+            "千分位：8 ＋ 4 ＋ 1 ＝ 13（寫 3 進 1）；百分位：4 ＋ 9 ＋ 1 ＝ 14（寫 4 進 1）",
             "十分位：6 ＋ 5 ＋ 1 ＝ 12（寫 2 進 1）",
-            "整數部分：12 ＋ 7 ＋ 1 ＝ 20，得 20.243"
+            "整數部分：12 ＋ 7 ＋ 1 ＝ 20，得 20.2431"
         ],
-        exp="12.648 ＋ 7.595 ＝ 20.243。"
+        exp="12.6483 ＋ 7.5948 ＝ 20.2431。"
     ))
 
     w3 = Decimal("5.25") - Decimal("1.685") - Decimal("1.35")
@@ -1490,6 +1490,7 @@ def main() -> None:
     period_counts = {"midterm": 0, "final": 0}
     seen_q = set()
 
+    forbidden_kws = ["表面積", "體積", "容積", "比例尺", "百分率", "打折", "立方公尺", "小數乘", "小數除"]
     for q in all_qs:
         assert q["type"] in type_counts, f"未預期題型: {q['type']}"
         type_counts[q["type"]] += 1
@@ -1500,6 +1501,9 @@ def main() -> None:
         seen_q.add(norm_q)
         if q["type"] == "single":
             assert len(set(q["options"])) == 4, f"選項重複: {q['id']}"
+        full_txt = json.dumps(q, ensure_ascii=False)
+        for kw in forbidden_kws:
+            assert kw not in full_txt, f"偵測到超綱關鍵字 {kw}: {q['id']}"
 
     assert type_counts == {"tf": 15, "single": 25, "fill": 25, "math_work": 35}, f"題型配比不符: {type_counts}"
     assert period_counts == {"midterm": 50, "final": 50}, f"期中期末配比不符: {period_counts}"
