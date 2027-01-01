@@ -729,6 +729,7 @@
     return entries;
   }
 
+  // === [SEC-TTS] ===
   /* ==================== 英語離線 TTS 朗讀 ==================== */
   function stopSpeech() {
     try {
@@ -822,6 +823,7 @@
     return bar;
   }
 
+  // === [SEC-CANVAS] ===
   /* ==================== 輕量化向量手寫畫布元件 ==================== */
   function redrawVectorCanvas(canvas, strokes) {
     if (!canvas) return;
@@ -1111,6 +1113,7 @@
     global.scrollTo({ top: 0, behavior: 'auto' });
   }
 
+  // === [SEC-SEMESTER-LOCK] ===
   /* ==================== 首頁：四步驟單科動態出題與雙模式派卷器 ==================== */
   function syncLockedSemester() {
     const info = global.EXAM_REGISTRY.getLockedSemesterInfo(new Date());
@@ -1497,6 +1500,7 @@
     });
   }
 
+  // === [SEC-EXAM-FLOW] ===
   /* ==================== 啟動測驗與作答初始化 ==================== */
   function createDefaultAnswer(q) {
     switch (q.type) {
@@ -1826,6 +1830,7 @@
     if (track) track.setAttribute('aria-valuenow', String(pct));
   }
 
+  // === [SEC-QUESTION-RENDER] ===
   function createExamQuestionCard(q, index, total) {
     const session = appState.session;
     const typeLabel = global.EXAM_REGISTRY.questionTypeLabels[q.type] || q.type;
@@ -2380,6 +2385,7 @@
     $('navGridModal').classList.add('hidden');
   }
 
+  // === [SEC-GRADING] ===
   /* ==================== 自動批改核心引擎 ==================== */
   function normalizeFillValue(val, isEnglish) {
     let s = toHalfWidth(val).trim().replace(/\s+/g, ' ');
@@ -3222,6 +3228,7 @@
     await copyTextToClipboard(url, copyMsg);
   }
 
+  // === [SEC-URL-PARAMS] ===
   /* ==================== URL 雙模式派卷連結解析（模式 A: pick=1｜模式 B: lock=1&units/period） ==================== */
   function resolveLockedUnitsFromUrl(grade, semester, subject, versionMap, periodParam, unitsParam) {
     const info = resolveDispatchBanks(grade, semester, subject, versionMap);
