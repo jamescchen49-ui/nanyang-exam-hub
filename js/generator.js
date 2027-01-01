@@ -12,7 +12,7 @@
   const SEEN_STORAGE_KEY = 'nyes_exam_seen_hashes';
   const MAX_SEEN_HASHES = 3000;
 
-  // 各科動態出題引擎掛載點（第 1 棒已掛載 math；第 2～3 棒擴充其餘四科）
+  // 各科動態出題引擎掛載點（已掛載 chinese / math / english；第 3 棒擴充 science / social）
   global.GEN_SUBJECTS = global.GEN_SUBJECTS || {};
   ['chinese', 'math', 'science', 'social', 'english'].forEach((subj) => {
     if (!(subj in global.GEN_SUBJECTS)) {
@@ -275,6 +275,7 @@
         needCount: targetCount - picked.length,
         existingQuestions: picked,
         seenHashes: combinedSeen,
+        excludeHashes: combinedSeen,
         paperStemSet,
         computeFingerprint: computeQuestionFingerprint
       });

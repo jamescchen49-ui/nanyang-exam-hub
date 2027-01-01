@@ -131,7 +131,7 @@
             <div class="section-inline-header">
               <div>
                 <label class="form-label" style="margin-bottom:2px;">步驟 4｜勾選要考的單元範圍（固定生成 100 題防重複測驗卷）</label>
-                <p id="unitPickerHint" class="helper-text" style="margin-top:0;">點整張卡片即可打勾，自動記憶於本機；不論勾選 1 個或多個單元，數學科皆穩定生成 100 題多元題型。</p>
+                <p id="unitPickerHint" class="helper-text" style="margin-top:0;">點整張卡片即可打勾，自動記憶於本機；不論勾選 1 個或多個單元，國語、數學、英語皆穩定生成 100 題多元題型。</p>
               </div>
             </div>
             <div id="homeUnitPickerContainer"></div>
@@ -421,11 +421,13 @@
     <div id="toast" class="toast hidden no-print" role="status" aria-live="polite"></div>
   </div>
 
-  <!-- 載入註冊表、全版本單元目錄、防重複調度器、數學動態引擎與核心介面引擎；靜態種子題庫仍由引擎按需動態載入 -->
+  <!-- 載入註冊表、全版本單元目錄、防重複調度器、國／數／英動態引擎與核心介面引擎；靜態種子題庫仍由引擎按需動態載入 -->
   <script src="./data/registry.js"></script>
   <script src="./data/curriculum_map.js"></script>
   <script src="./js/generator.js"></script>
   <script src="./js/gen_math.js"></script>
+  <script src="./js/gen_chinese.js"></script>
+  <script src="./js/gen_english.js"></script>
   <script src="./js/engine.js"></script>
 </body>
 </html>
