@@ -62,14 +62,27 @@
     }
   };
 
-  function getLessonTheme(grade, publisher, unitObj, fallbackIdx) {
-    const tier = grade <= 4 ? 'mid' : 'high';
-    const list = (LESSON_THEMES[tier] && LESSON_THEMES[tier][publisher]) || LESSON_THEMES[tier].kangxuan;
+  const SPECIFIC_LESSON_THEMES = {
+    g5_s1_nanyi: [
+      '生活感恩與幸福觀察', '踏實誠信與職人精神', '謙遜自省與寓言智慧', '山林雲海與動態摹寫',
+      '花東慢遊與山水人文', '陸蟹保育與生態關懷', '高第建築與自然創意', '家鄉料理與飲食記憶',
+      '公益行動與微光力量', '性別平等與同理對話', '耶誕分享與真誠心意', '古典詩詞與意境賞析'
+    ]
+  };
+
+  function getLessonTheme(grade, semester, publisher, unitObj, fallbackIdx) {
     let idx = fallbackIdx || 0;
     if (unitObj && unitObj.id) {
       const m = String(unitObj.id).match(/\d+/);
       if (m) idx = Math.max(0, Number(m[0]) - 1);
     }
+    const specKey = `g${grade}_s${semester}_${publisher}`;
+    if (SPECIFIC_LESSON_THEMES[specKey]) {
+      const specList = SPECIFIC_LESSON_THEMES[specKey];
+      return specList[idx % specList.length];
+    }
+    const tier = grade <= 4 ? 'mid' : 'high';
+    const list = (LESSON_THEMES[tier] && LESSON_THEMES[tier][publisher]) || LESSON_THEMES[tier].kangxuan;
     return list[idx % list.length];
   }
 
@@ -1377,7 +1390,10 @@
     for (let idx = 0; idx < typeQueue.length; idx++) {
       const qType = typeQueue[idx];
       const unitObj = units[idx % units.length];
-      const theme = getLessonTheme(grade, publisher, unitObj, idx);
+      const theme = getLessonTheme(grade, semester, publisher, unitObj, idx);
+      const unitLabel = /第\s*\d+\s*課\s+\S/.test(unitObj.label)
+        ? `${unitObj.label}｜${theme}`
+        : `${unitObj.label} ${theme}`;
       let accepted = null;
 
       // 第一輪：嚴格避開歷史 excludeSet 與本卷內重複
@@ -1394,7 +1410,7 @@
           publisher,
           unitId: unitObj.id,
           examPeriod: unitObj.period || 'midterm',
-          unit: `${unitObj.label} ${theme}`,
+          unit: unitLabel,
           points: 1,
           isDynamic: true
         });
@@ -1424,7 +1440,7 @@
             publisher,
             unitId: unitObj.id,
             examPeriod: unitObj.period || 'midterm',
-            unit: `${unitObj.label} ${theme}`,
+            unit: unitLabel,
             points: 1,
             isDynamic: true
           });

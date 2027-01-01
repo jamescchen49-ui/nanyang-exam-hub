@@ -16,18 +16,18 @@
       count: 100,
       label: '南一五上國語正式題庫',
       units: [
-        { id: 'l1', label: '第 1 課', period: 'midterm', count: 9 },
-        { id: 'l2', label: '第 2 課', period: 'midterm', count: 9 },
-        { id: 'l3', label: '第 3 課', period: 'midterm', count: 8 },
-        { id: 'l4', label: '第 4 課', period: 'midterm', count: 8 },
-        { id: 'l5', label: '第 5 課', period: 'midterm', count: 8 },
-        { id: 'l6', label: '第 6 課', period: 'midterm', count: 8 },
-        { id: 'l7', label: '第 7 課', period: 'final', count: 9 },
-        { id: 'l8', label: '第 8 課', period: 'final', count: 9 },
-        { id: 'l9', label: '第 9 課', period: 'final', count: 8 },
-        { id: 'l10', label: '第 10 課', period: 'final', count: 8 },
-        { id: 'l11', label: '第 11 課', period: 'final', count: 8 },
-        { id: 'l12', label: '第 12 課', period: 'final', count: 8 }
+        { id: 'l1', label: '第 1 課 幸福筆記本', period: 'midterm', count: 9 },
+        { id: 'l2', label: '第 2 課 做人做事做長久', period: 'midterm', count: 9 },
+        { id: 'l3', label: '第 3 課 孔雀錯了', period: 'midterm', count: 8 },
+        { id: 'l4', label: '第 4 課 特別的海', period: 'midterm', count: 8 },
+        { id: 'l5', label: '第 5 課 漫遊花東', period: 'midterm', count: 8 },
+        { id: 'l6', label: '第 6 課 護送螃蟹過馬路', period: 'midterm', count: 8 },
+        { id: 'l7', label: '第 7 課 高第的魔法建築', period: 'final', count: 9 },
+        { id: 'l8', label: '第 8 課 嘗嘗我的家鄉味', period: 'final', count: 9 },
+        { id: 'l9', label: '第 9 課 小小力量將世界照亮', period: 'final', count: 8 },
+        { id: 'l10', label: '第 10 課 男生說，女生說', period: 'final', count: 8 },
+        { id: 'l11', label: '第 11 課 耶誕禮物', period: 'final', count: 8 },
+        { id: 'l12', label: '第 12 課 漫遊詩情', period: 'final', count: 8 }
       ]
     },
     g5_s1_math_kangxuan: {

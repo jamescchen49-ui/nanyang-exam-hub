@@ -394,7 +394,20 @@
         chinese: {
           kangxuan: makeChineseLessons('g5_s1_ch_kx', 12),
           hanlin: makeChineseLessons('g5_s1_ch_hl', 12),
-          nanyi: makeChineseLessons('g5_s1_ch_ny', 12)
+          nanyi: [
+            { id: 'l1', label: '第 1 課 幸福筆記本', period: 'midterm', topicKeys: ['g5_s1_ch_ny_l1'] },
+            { id: 'l2', label: '第 2 課 做人做事做長久', period: 'midterm', topicKeys: ['g5_s1_ch_ny_l2'] },
+            { id: 'l3', label: '第 3 課 孔雀錯了', period: 'midterm', topicKeys: ['g5_s1_ch_ny_l3'] },
+            { id: 'l4', label: '第 4 課 特別的海', period: 'midterm', topicKeys: ['g5_s1_ch_ny_l4'] },
+            { id: 'l5', label: '第 5 課 漫遊花東', period: 'midterm', topicKeys: ['g5_s1_ch_ny_l5'] },
+            { id: 'l6', label: '第 6 課 護送螃蟹過馬路', period: 'midterm', topicKeys: ['g5_s1_ch_ny_l6'] },
+            { id: 'l7', label: '第 7 課 高第的魔法建築', period: 'final', topicKeys: ['g5_s1_ch_ny_l7'] },
+            { id: 'l8', label: '第 8 課 嘗嘗我的家鄉味', period: 'final', topicKeys: ['g5_s1_ch_ny_l8'] },
+            { id: 'l9', label: '第 9 課 小小力量將世界照亮', period: 'final', topicKeys: ['g5_s1_ch_ny_l9'] },
+            { id: 'l10', label: '第 10 課 男生說，女生說', period: 'final', topicKeys: ['g5_s1_ch_ny_l10'] },
+            { id: 'l11', label: '第 11 課 耶誕禮物', period: 'final', topicKeys: ['g5_s1_ch_ny_l11'] },
+            { id: 'l12', label: '第 12 課 漫遊詩情', period: 'final', topicKeys: ['g5_s1_ch_ny_l12'] }
+          ]
         },
         math: {
           kangxuan: [
