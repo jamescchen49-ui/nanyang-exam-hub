@@ -84,10 +84,10 @@
       count: 100,
       label: '康軒五上自然正式題庫',
       units: [
-        { id: 'u1', label: '第 1 單元 動物世界面面觀', period: 'midterm', count: 25 },
+        { id: 'u1', label: '第 1 單元 動物世界', period: 'midterm', count: 25 },
         { id: 'u2', label: '第 2 單元 探索聲光世界', period: 'midterm', count: 25 },
-        { id: 'u3', label: '第 3 單元 神秘的天空（太陽、太陽系、四季星空）', period: 'final', count: 25 },
-        { id: 'u4', label: '第 4 單元 燃燒和生鏽', period: 'final', count: 25 }
+        { id: 'u3', label: '第 3 單元 空氣的組成與反應', period: 'final', count: 25 },
+        { id: 'u4', label: '第 4 單元 神秘的天空', period: 'final', count: 25 }
       ]
     },
     g5_s1_social_kangxuan: {

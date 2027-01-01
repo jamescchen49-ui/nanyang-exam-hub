@@ -436,10 +436,10 @@
         },
         science: {
           kangxuan: [
-            { id: 'u1', label: '第 1 單元 動物世界面面觀', period: 'midterm', topicKeys: ['g5_s1_sc_animals'] },
+            { id: 'u1', label: '第 1 單元 動物世界', period: 'midterm', topicKeys: ['g5_s1_sc_animals'] },
             { id: 'u2', label: '第 2 單元 探索聲光世界', period: 'midterm', topicKeys: ['g5_s1_sc_sound_light'] },
-            { id: 'u3', label: '第 3 單元 神秘的天空（太陽、太陽系、四季星空）', period: 'final', topicKeys: ['g5_s1_sc_sky'] },
-            { id: 'u4', label: '第 4 單元 燃燒和生鏽', period: 'final', topicKeys: ['g5_s1_sc_burn_rust'] }
+            { id: 'u3', label: '第 3 單元 空氣的組成與反應', period: 'final', topicKeys: ['g5_s1_sc_burn_rust'] },
+            { id: 'u4', label: '第 4 單元 神秘的天空', period: 'final', topicKeys: ['g5_s1_sc_sky'] }
           ],
           hanlin: [
             { id: 'u1', label: '第 1 單元 觀測太陽與星空', period: 'midterm', topicKeys: ['g5_s1_sc_sky'] },
