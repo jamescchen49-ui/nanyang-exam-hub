@@ -27,6 +27,31 @@ FORBIDDEN_G5_S1_SOCIAL = ["清領", "清帝國", "日治", "日據", "八堡圳"
 FORBIDDEN_G5_S1_MATH = ["表面積", "容積", "百分率", "打折", "打八折", "立方公尺"]
 FORBIDDEN_G5_S1_SCIENCE = ["酸鹼", "石蕊試紙", "紫色高麗菜", "摩擦力", "彈簧秤", "營養器官", "種子傳播"]
 
+# Phase 2 五年級上學期五科正式題庫強制規格（每科 100 題、期中 50 / 期末 50、合計 500 題）
+PHASE2_G5_S1_TARGETS = {
+    "g5_s1_math_kangxuan": {
+        "total": 100, "midterm": 50, "final": 50,
+        "types": {"tf": 15, "single": 25, "fill": 25, "math_work": 35},
+    },
+    "g5_s1_chinese_nanyi": {
+        "total": 100, "midterm": 50, "final": 50,
+        "types": {"fill": 35, "single": 30, "order": 15, "match": 10, "open": 10},
+    },
+    "g5_s1_science_kangxuan": {
+        "total": 100, "midterm": 50, "final": 50,
+        "types": {"tf": 20, "single": 30, "multi": 20, "match": 15, "fill": 10, "open": 5},
+    },
+    "g5_s1_social_kangxuan": {
+        "total": 100, "midterm": 50, "final": 50,
+        "types": {"tf": 20, "single": 35, "multi": 15, "match": 15, "order": 10, "open": 5},
+    },
+    "g5_s1_english_kangxuan": {
+        "total": 100, "midterm": 50, "final": 50,
+        "types": {"single": 30, "fill": 25, "match": 20, "order": 20, "tf": 5},
+        "min_tts": 25,
+    },
+}
+
 errors = []
 
 
@@ -187,6 +212,10 @@ def validate_question(q: dict, meta: dict, bank_key: str, unit_map: dict) -> Non
         ans = q.get("ans")
         if not isinstance(opts, list) or len(opts) != 4 or any(not isinstance(o, str) or not o.strip() for o in opts):
             add_error(f"{prefix} single 題型必須包含 4 個非空字串 options")
+        else:
+            norm_opts = [re.sub(r"\s+", "", o) for o in opts]
+            if len(set(norm_opts)) != len(norm_opts):
+                add_error(f"{prefix} single 題型 options 含有重複選項：{opts}")
         if not isinstance(ans, int) or isinstance(ans, bool) or not (0 <= ans < 4):
             add_error(f"{prefix} single 題型 ans 必須為 0~3 整數，目前為 {ans}")
 
@@ -197,8 +226,12 @@ def validate_question(q: dict, meta: dict, bank_key: str, unit_map: dict) -> Non
     elif qtype == "multi":
         opts = q.get("options")
         ans = q.get("ans")
-        if not isinstance(opts, list) or len(opts) < 4:
-            add_error(f"{prefix} multi 題型至少需 4 個選項")
+        if not isinstance(opts, list) or len(opts) < 4 or any(not isinstance(o, str) or not o.strip() for o in opts):
+            add_error(f"{prefix} multi 題型至少需 4 個非空字串選項")
+        else:
+            norm_opts = [re.sub(r"\s+", "", o) for o in opts]
+            if len(set(norm_opts)) != len(norm_opts):
+                add_error(f"{prefix} multi 題型 options 含有重複選項：{opts}")
         if not isinstance(ans, list) or len(ans) < 1:
             add_error(f"{prefix} multi 題型 ans 必須為非空索引陣列")
         elif isinstance(opts, list):
@@ -377,6 +410,9 @@ def main() -> int:
     global_type_counts = {t: 0 for t in ALLOWED_TYPES}
     g5_s1_types = set()
     period_summary = {}
+    bank_type_summary = {}
+    bank_tts_summary = {}
+    phase2_total = 0
 
     for bank_key, meta in sorted(available_banks.items()):
         expected_key = f"g{meta['grade']}_s{meta['semester']}_{meta['subject']}_{meta['publisher']}"
@@ -421,6 +457,7 @@ def main() -> int:
         tts_count = 0
         actual_unit_counts = {uid: 0 for uid in unit_map}
         bank_period_counts = {"midterm": 0, "final": 0}
+        bank_type_counts = {}
         for q in qlist:
             total_questions += 1
             validate_question(q, meta, bank_key, unit_map)
@@ -446,12 +483,16 @@ def main() -> int:
             qt = q.get("type")
             if qt in ALLOWED_TYPES:
                 global_type_counts[qt] += 1
+                bank_type_counts[qt] = bank_type_counts.get(qt, 0) + 1
                 if meta["grade"] == 5 and meta["semester"] == 1:
                     g5_s1_types.add(qt)
             if q.get("tts"):
                 tts_count += 1
 
         period_summary[bank_key] = bank_period_counts
+        bank_type_summary[bank_key] = bank_type_counts
+        bank_tts_summary[bank_key] = tts_count
+
         if bank_period_counts["midterm"] == 0 or bank_period_counts["final"] == 0:
             add_error(f"{bank_key} 期中（{bank_period_counts['midterm']} 題）與期末（{bank_period_counts['final']} 題）皆須至少有 1 題示範題")
 
@@ -461,6 +502,31 @@ def main() -> int:
 
         if meta["subject"] == "english" and tts_count < 4:
             add_error(f"{bank_key} 英語科含 tts 朗讀題數過少（目前 {tts_count} 題）")
+
+        # Phase 2 五上五科正式題庫強制規格驗證
+        if bank_key in PHASE2_G5_S1_TARGETS:
+            spec = PHASE2_G5_S1_TARGETS[bank_key]
+            phase2_total += len(qlist)
+            if len(qlist) != spec["total"]:
+                add_error(f"[Phase 2] {bank_key} 總題數必須嚴格等於 {spec['total']} 題，目前為 {len(qlist)} 題")
+            if bank_period_counts["midterm"] != spec["midterm"] or bank_period_counts["final"] != spec["final"]:
+                add_error(
+                    f"[Phase 2] {bank_key} 期中／期末題數須為 {spec['midterm']}/{spec['final']}，"
+                    f"目前為 {bank_period_counts['midterm']}/{bank_period_counts['final']}"
+                )
+            for uid, cnt in actual_unit_counts.items():
+                if cnt <= 0:
+                    add_error(f"[Phase 2] {bank_key} 單元 '{uid}' 題數必須 > 0，目前為 {cnt}")
+            if bank_type_counts != spec["types"]:
+                add_error(f"[Phase 2] {bank_key} 多元題型配比不符！規定 {spec['types']}，實際 {bank_type_counts}")
+            if "min_tts" in spec and tts_count < spec["min_tts"]:
+                add_error(f"[Phase 2] {bank_key} 英語離線 TTS 題數須 >= {spec['min_tts']}，目前僅 {tts_count} 題")
+
+    missing_phase2 = sorted(set(PHASE2_G5_S1_TARGETS) - set(available_banks))
+    if missing_phase2:
+        add_error(f"[Phase 2] 缺少五上目標題庫：{missing_phase2}")
+    elif phase2_total != 500:
+        add_error(f"[Phase 2] 五上五科目標題庫合計必須為 500 題，目前為 {phase2_total} 題")
 
     # 驗證五上已完整涵蓋全部 8 種題型
     missing_g5_types = sorted(ALLOWED_TYPES - g5_s1_types)
@@ -472,11 +538,16 @@ def main() -> int:
         if gs_key not in registry.get("defaultVersions", {}):
             add_error(f"registry.js 缺少 {gs_key} 預設版本設定")
 
-    print(f"已驗證版本題庫檔：{len(available_banks)} 份｜累計總題數：{total_questions} 題")
+    print(f"已驗證版本題庫檔：{len(available_banks)} 份｜累計總題數：{total_questions} 題（其中 Phase 2 五上五科：{phase2_total} 題）")
     for bk, m in sorted(available_banks.items()):
         pc = period_summary.get(bk, {"midterm": 0, "final": 0})
-        print(f"  - {bk:28s} ({m['count']:2d} 題｜期中 {pc['midterm']:2d} / 期末 {pc['final']:2d}) -> {m['file']}")
-    print("8 種題型分布統計：")
+        tc = bank_type_summary.get(bk, {})
+        tts_info = f"｜TTS {bank_tts_summary[bk]} 題" if m["subject"] == "english" else ""
+        print(f"  - {bk:26s} ({m['count']:3d} 題｜期中 {pc['midterm']:2d} / 期末 {pc['final']:2d}{tts_info}) -> {m['file']}")
+        if bk in PHASE2_G5_S1_TARGETS:
+            tc_str = ", ".join(f"{k}:{v}" for k, v in sorted(tc.items()))
+            print(f"      題型分布：{tc_str}")
+    print("全站 8 種題型分布統計：")
     for t in sorted(global_type_counts):
         print(f"  - {t:10s}: {global_type_counts[t]} 題")
 
@@ -486,7 +557,7 @@ def main() -> int:
             print(f"  [FAIL] {e}")
         return 1
 
-    print("\n=== ALL PASS：版本對齊、單元目錄與期中期末校驗、8 種題型、動態載入、不超綱防呆、零 CDN、相對路徑與零個資檢核全數通過！ ===")
+    print("\n=== ALL PASS：Phase 2 五上五科 500 題、期中期末 50/50、多元題型配比、英語 TTS>=25、選項不重複、不超綱防呆、零 CDN、相對路徑與零個資檢核全數通過！ ===")
     return 0
 
 

@@ -13,21 +13,21 @@
       subject: 'chinese',
       publisher: 'nanyi',
       file: './data/g5/s1/chinese_nanyi.js',
-      count: 10,
-      label: '南一五上國語示範卷',
+      count: 100,
+      label: '南一五上國語正式題庫',
       units: [
-        { id: 'l1', label: '第 1 課', period: 'midterm', count: 1 },
-        { id: 'l2', label: '第 2 課', period: 'midterm', count: 1 },
-        { id: 'l3', label: '第 3 課', period: 'midterm', count: 1 },
-        { id: 'l4', label: '第 4 課', period: 'midterm', count: 1 },
-        { id: 'l5', label: '第 5 課', period: 'midterm', count: 1 },
-        { id: 'l6', label: '第 6 課', period: 'midterm', count: 0 },
-        { id: 'l7', label: '第 7 課', period: 'final', count: 1 },
-        { id: 'l8', label: '第 8 課', period: 'final', count: 1 },
-        { id: 'l9', label: '第 9 課', period: 'final', count: 1 },
-        { id: 'l10', label: '第 10 課', period: 'final', count: 1 },
-        { id: 'l11', label: '第 11 課', period: 'final', count: 1 },
-        { id: 'l12', label: '第 12 課', period: 'final', count: 0 }
+        { id: 'l1', label: '第 1 課', period: 'midterm', count: 9 },
+        { id: 'l2', label: '第 2 課', period: 'midterm', count: 9 },
+        { id: 'l3', label: '第 3 課', period: 'midterm', count: 8 },
+        { id: 'l4', label: '第 4 課', period: 'midterm', count: 8 },
+        { id: 'l5', label: '第 5 課', period: 'midterm', count: 8 },
+        { id: 'l6', label: '第 6 課', period: 'midterm', count: 8 },
+        { id: 'l7', label: '第 7 課', period: 'final', count: 9 },
+        { id: 'l8', label: '第 8 課', period: 'final', count: 9 },
+        { id: 'l9', label: '第 9 課', period: 'final', count: 8 },
+        { id: 'l10', label: '第 10 課', period: 'final', count: 8 },
+        { id: 'l11', label: '第 11 課', period: 'final', count: 8 },
+        { id: 'l12', label: '第 12 課', period: 'final', count: 8 }
       ]
     },
     g5_s1_math_kangxuan: {
@@ -37,19 +37,19 @@
       subject: 'math',
       publisher: 'kangxuan',
       file: './data/g5/s1/math_kangxuan.js',
-      count: 10,
-      label: '康軒五上數學示範卷',
+      count: 100,
+      label: '康軒五上數學正式題庫',
       units: [
-        { id: 'u1', label: '第 1 單元 小數的加減', period: 'midterm', count: 2 },
-        { id: 'u2', label: '第 2 單元 因數與公因數', period: 'midterm', count: 1 },
-        { id: 'u3', label: '第 3 單元 倍數與公倍數', period: 'midterm', count: 2 },
-        { id: 'u4', label: '第 4 單元 擴分約分和通分', period: 'midterm', count: 0 },
-        { id: 'u5', label: '第 5 單元 多邊形與扇形', period: 'midterm', count: 1 },
-        { id: 'u6', label: '第 6 單元 異分母分數的加減', period: 'final', count: 1 },
-        { id: 'u7', label: '第 7 單元 線對稱圖形', period: 'final', count: 1 },
-        { id: 'u8', label: '第 8 單元 整數四則運算', period: 'final', count: 1 },
-        { id: 'u9', label: '第 9 單元 面積（平行四邊形／三角形／梯形）', period: 'final', count: 1 },
-        { id: 'u10', label: '第 10 單元 柱體錐體和球', period: 'final', count: 0 }
+        { id: 'u1', label: '第 1 單元 小數的加減', period: 'midterm', count: 10 },
+        { id: 'u2', label: '第 2 單元 因數與公因數', period: 'midterm', count: 10 },
+        { id: 'u3', label: '第 3 單元 倍數與公倍數', period: 'midterm', count: 10 },
+        { id: 'u4', label: '第 4 單元 擴分約分和通分', period: 'midterm', count: 10 },
+        { id: 'u5', label: '第 5 單元 多邊形與扇形', period: 'midterm', count: 10 },
+        { id: 'u6', label: '第 6 單元 異分母分數的加減', period: 'final', count: 10 },
+        { id: 'u7', label: '第 7 單元 線對稱圖形', period: 'final', count: 10 },
+        { id: 'u8', label: '第 8 單元 整數四則運算', period: 'final', count: 10 },
+        { id: 'u9', label: '第 9 單元 面積（平行四邊形／三角形／梯形）', period: 'final', count: 10 },
+        { id: 'u10', label: '第 10 單元 柱體錐體和球', period: 'final', count: 10 }
       ]
     },
     g5_s1_math_hanlin: {
@@ -81,13 +81,13 @@
       subject: 'science',
       publisher: 'kangxuan',
       file: './data/g5/s1/science_kangxuan.js',
-      count: 10,
-      label: '康軒五上自然示範卷',
+      count: 100,
+      label: '康軒五上自然正式題庫',
       units: [
-        { id: 'u1', label: '第 1 單元 動物世界面面觀', period: 'midterm', count: 3 },
-        { id: 'u2', label: '第 2 單元 探索聲光世界', period: 'midterm', count: 2 },
-        { id: 'u3', label: '第 3 單元 神秘的天空（太陽、太陽系、四季星空）', period: 'final', count: 2 },
-        { id: 'u4', label: '第 4 單元 燃燒和生鏽', period: 'final', count: 3 }
+        { id: 'u1', label: '第 1 單元 動物世界面面觀', period: 'midterm', count: 25 },
+        { id: 'u2', label: '第 2 單元 探索聲光世界', period: 'midterm', count: 25 },
+        { id: 'u3', label: '第 3 單元 神秘的天空（太陽、太陽系、四季星空）', period: 'final', count: 25 },
+        { id: 'u4', label: '第 4 單元 燃燒和生鏽', period: 'final', count: 25 }
       ]
     },
     g5_s1_social_kangxuan: {
@@ -97,13 +97,13 @@
       subject: 'social',
       publisher: 'kangxuan',
       file: './data/g5/s1/social_kangxuan.js',
-      count: 10,
-      label: '康軒五上社會示範卷',
+      count: 100,
+      label: '康軒五上社會正式題庫',
       units: [
-        { id: 'u1', label: '第 1 單元 臺灣我的家', period: 'midterm', count: 2 },
-        { id: 'u2', label: '第 2 單元 臺灣的自然環境與生活', period: 'midterm', count: 3 },
-        { id: 'u3', label: '第 3 單元 尋根探源話臺灣', period: 'final', count: 3 },
-        { id: 'u4', label: '第 4 單元 大航海時代的臺灣', period: 'final', count: 2 }
+        { id: 'u1', label: '第 1 單元 臺灣我的家', period: 'midterm', count: 25 },
+        { id: 'u2', label: '第 2 單元 臺灣的自然環境與生活', period: 'midterm', count: 25 },
+        { id: 'u3', label: '第 3 單元 尋根探源話臺灣', period: 'final', count: 25 },
+        { id: 'u4', label: '第 4 單元 大航海時代的臺灣', period: 'final', count: 25 }
       ]
     },
     g5_s1_english_kangxuan: {
@@ -113,15 +113,15 @@
       subject: 'english',
       publisher: 'kangxuan',
       file: './data/g5/s1/english_kangxuan.js',
-      count: 10,
-      label: '康軒五上英語示範卷',
+      count: 100,
+      label: '康軒五上英語正式題庫',
       units: [
-        { id: 'u1', label: 'Unit 1', period: 'midterm', count: 2 },
-        { id: 'u2', label: 'Unit 2', period: 'midterm', count: 2 },
-        { id: 'r1', label: 'Review 1', period: 'midterm', count: 1 },
-        { id: 'u3', label: 'Unit 3', period: 'final', count: 2 },
-        { id: 'u4', label: 'Unit 4', period: 'final', count: 2 },
-        { id: 'r2', label: 'Review 2', period: 'final', count: 1 }
+        { id: 'u1', label: 'Unit 1', period: 'midterm', count: 20 },
+        { id: 'u2', label: 'Unit 2', period: 'midterm', count: 20 },
+        { id: 'r1', label: 'Review 1', period: 'midterm', count: 10 },
+        { id: 'u3', label: 'Unit 3', period: 'final', count: 20 },
+        { id: 'u4', label: 'Unit 4', period: 'final', count: 20 },
+        { id: 'r2', label: 'Review 2', period: 'final', count: 10 }
       ]
     },
 
@@ -178,7 +178,7 @@
   global.EXAM_REGISTRY = {
     schoolName: '臺中市豐原區南陽國小',
     appTitle: '三～五年級多元題型平板測驗系統',
-    appVersion: '2.1.0',
+    appVersion: '2.2.0',
     storagePrefix: 'nyes_exam_',
 
     gradeOrder: [3, 4, 5],

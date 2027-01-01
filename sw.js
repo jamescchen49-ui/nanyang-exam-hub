@@ -1,5 +1,5 @@
 /* 南陽國小平板測驗系統 Service Worker — Network-First（網路優先、離線退回快取） */
-const CACHE_VERSION = 'nyes-exam-v2.1.0';
+const CACHE_VERSION = 'nyes-exam-v2.2.0';
 const CORE_ASSETS = [
   './',
   './index.html',
