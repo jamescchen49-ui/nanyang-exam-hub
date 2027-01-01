@@ -4,7 +4,7 @@
    1. 管理 nyes_exam_seen_hashes（滾動保留最近 3,000 筆已出題目指紋）
    2. 優先抽未做過的靜態種子題，不足 100 題時由 window.GEN_SUBJECTS[subject] 動態補足
    3. 隨機打亂選項順序並重算正確索引（single / multi / match / order）
-   4. 預留 gen_chinese / gen_science / gen_social / gen_english 掛載點
+   4. 整合國／數／自／社／英五科動態出題引擎掛載點
    ========================================================================== */
 (function (global) {
   'use strict';
@@ -12,7 +12,7 @@
   const SEEN_STORAGE_KEY = 'nyes_exam_seen_hashes';
   const MAX_SEEN_HASHES = 3000;
 
-  // 各科動態出題引擎掛載點（已掛載 chinese / math / english；第 3 棒擴充 science / social）
+  // 各科動態出題引擎掛載點（國／數／自／社／英五科全就緒）
   global.GEN_SUBJECTS = global.GEN_SUBJECTS || {};
   ['chinese', 'math', 'science', 'social', 'english'].forEach((subj) => {
     if (!(subj in global.GEN_SUBJECTS)) {
@@ -322,7 +322,7 @@
         status: hasEngine ? 'empty_units' : 'pending_engine',
         message: hasEngine
           ? '所選單元無法產生題目，請重新勾選單元。'
-          : '此年級／科目版本動態引擎將於第 2～3 棒擴充中，目前尚無靜態種子題。'
+          : '此科目動態出題引擎尚未載入，請重新整理頁面後再試。'
       };
     }
 

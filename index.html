@@ -118,7 +118,7 @@
             <div id="activePublisherPanel" class="active-publisher-panel">
               <div class="active-pub-info">
                 <span id="activePubSubjectLabel" class="active-pub-title">📐 數學・出版社版本</span>
-                <span id="activePubStatusBadge" class="version-status-pill ready">⚡ 動態 100 題引擎就緒</span>
+                <span id="activePubStatusBadge" class="version-status-pill ready">⚡ 即時生成 100 題</span>
               </div>
               <div id="activePublisherButtons" class="publisher-btn-group" role="radiogroup" aria-label="切換出版社版本"></div>
             </div>
@@ -131,7 +131,7 @@
             <div class="section-inline-header">
               <div>
                 <label class="form-label" style="margin-bottom:2px;">步驟 4｜勾選要考的單元範圍（固定生成 100 題防重複測驗卷）</label>
-                <p id="unitPickerHint" class="helper-text" style="margin-top:0;">點整張卡片即可打勾，自動記憶於本機；不論勾選 1 個或多個單元，國語、數學、英語皆穩定生成 100 題多元題型。</p>
+                <p id="unitPickerHint" class="helper-text" style="margin-top:0;">點整張卡片即可打勾，自動記憶於本機；不論勾選 1 個或多個單元，國語、數學、自然、社會、英語五科皆穩定生成 100 題多元題型。</p>
               </div>
             </div>
             <div id="homeUnitPickerContainer"></div>
@@ -205,7 +205,7 @@
               <h2 class="card-title">📕 累積錯題本（<span id="mistakeScopeLabel">五年級上學期</span>）</h2>
               <span class="badge badge-danger" id="mistakeCountBadge">0 題</span>
             </div>
-            <p class="card-desc">依「年級＋學期＋出版社版本」獨立累積錯題（含動態數學題與靜態種子題）；重考答對後自動移出。</p>
+            <p class="card-desc">依「年級＋學期＋出版社版本」獨立累積錯題（含五科動態考題與靜態種子題）；重考答對後自動移出。</p>
             <div id="mistakeSubjectPills" class="mistake-pills"></div>
             <div class="card-actions">
               <button id="btnPracticeMistakes" type="button" class="btn btn-danger" disabled>
@@ -421,12 +421,14 @@
     <div id="toast" class="toast hidden no-print" role="status" aria-live="polite"></div>
   </div>
 
-  <!-- 載入註冊表、全版本單元目錄、防重複調度器、國／數／英動態引擎與核心介面引擎；靜態種子題庫仍由引擎按需動態載入 -->
+  <!-- 載入註冊表、全版本單元目錄、防重複調度器、國／數／自／社／英五科動態引擎與核心介面引擎；靜態種子題庫仍由引擎按需動態載入 -->
   <script src="./data/registry.js"></script>
   <script src="./data/curriculum_map.js"></script>
   <script src="./js/generator.js"></script>
   <script src="./js/gen_math.js"></script>
   <script src="./js/gen_chinese.js"></script>
+  <script src="./js/gen_science.js"></script>
+  <script src="./js/gen_social.js"></script>
   <script src="./js/gen_english.js"></script>
   <script src="./js/engine.js"></script>
 </body>

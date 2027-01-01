@@ -587,7 +587,7 @@
         btn.setAttribute('aria-checked', String(isChecked));
         if (isDisabled) {
           btn.disabled = true;
-          btn.title = '引擎第 2～3 棒擴充中';
+          btn.title = '此單元目前尚無可用題目';
         }
 
         let pillText = '';
@@ -596,7 +596,7 @@
         } else if (u.seedCount > 0) {
           pillText = `${u.seedCount} 題`;
         } else {
-          pillText = '第 2～3 棒擴充';
+          pillText = '尚無題目';
         }
 
         btn.innerHTML = `
@@ -1238,11 +1238,11 @@
 
       let badgeText = '';
       if (cap.dynamicReady) {
-        badgeText = '⚡ 動態 100 題';
+        badgeText = '⚡ 即時生成 100 題';
       } else if (cap.staticCount > 0) {
         badgeText = `✅ 種子 ${cap.staticCount} 題`;
       } else {
-        badgeText = '🔧 第 2～3 棒';
+        badgeText = '尚無題庫';
       }
       const verText = `${getPublisherName(pub, true)}${cap.dynamicReady && cap.staticCount > 0 ? `（含${cap.staticCount}種子）` : ''}`;
 
@@ -1276,14 +1276,14 @@
     if (activeCap.dynamicReady) {
       statusBadgeEl.className = 'version-status-pill dynamic';
       statusBadgeEl.textContent = activeCap.staticCount > 0
-        ? `⚡ 動態 100 題引擎（優先抽 ${activeCap.staticCount} 題靜態種子）`
-        : '⚡ 純演算法動態 100 題引擎就緒';
+        ? `⚡ 即時生成 100 題（優先抽 ${activeCap.staticCount} 題靜態種子）`
+        : '⚡ 即時生成 100 題';
     } else if (activeCap.staticCount > 0) {
       statusBadgeEl.className = 'version-status-pill ready';
-      statusBadgeEl.textContent = `✅ 靜態種子題庫 ${activeCap.staticCount} 題（動態引擎第 2～3 棒擴充中）`;
+      statusBadgeEl.textContent = `✅ 靜態種子題庫 ${activeCap.staticCount} 題`;
     } else {
       statusBadgeEl.className = 'version-status-pill pending';
-      statusBadgeEl.textContent = '🔧 引擎第 2～3 棒擴充中';
+      statusBadgeEl.textContent = '⚠️ 此版本尚無可用題庫';
     }
 
     const pubBtnsEl = $('activePublisherButtons');
@@ -1302,10 +1302,10 @@
         renderHomeView();
         showToast(
           pubCap.dynamicReady
-            ? `已切換 ${activeSubjInfo.name} 為「${pubInfo.label}」（動態 100 題就緒）`
+            ? `已切換 ${activeSubjInfo.name} 為「${pubInfo.label}」（⚡ 即時生成 100 題）`
             : (pubCap.staticCount > 0
                 ? `已切換 ${activeSubjInfo.name} 為「${pubInfo.label}」（靜態種子 ${pubCap.staticCount} 題）`
-                : `已切換 ${activeSubjInfo.name} 為「${pubInfo.label}」（動態引擎第 2～3 棒擴充中）`)
+                : `已切換 ${activeSubjInfo.name} 為「${pubInfo.label}」`)
         );
       });
       pubBtnsEl.appendChild(btn);
@@ -1314,14 +1314,13 @@
     // 版本可用狀態友善提示（嚴禁偷換他版）
     const alertEl = $('dispatchStatusAlert');
     if (!activeCap.canGenerate) {
-      const availAlts = reg.getAvailablePublishersFor(d.grade, semInfo.semester, d.subject).map((p) => getPublisherName(p, true));
       alertEl.className = 'dispatch-alert';
       alertEl.textContent =
-        `🔧 ${getGradeSemLabel(d.grade, semInfo.semester)}「${activeSubjInfo.name}（${getPublisherName(activePub, true)}）」動態出題引擎將於第 2～3 棒擴充完成，系統絕不以他版替代。${availAlts.length > 0 ? `目前可先切換至已有靜態種子之版本：${availAlts.join('、')}，或先練習全版本就緒的「數學科」100 題動態測驗！` : '目前可先練習三～六年級全版本就緒的「數學科」100 題動態測驗，或切換至五年級上學期已建置之五科 500 題種子題庫！'}`;
+        `⚠️ ${getGradeSemLabel(d.grade, semInfo.semester)}「${activeSubjInfo.name}（${getPublisherName(activePub, true)}）」出題引擎未載入，請重新整理頁面後再試；系統絕不以他版替代。`;
       alertEl.classList.remove('hidden');
     } else if (!activeCap.dynamicReady && activeCap.staticCount < FIXED_EXAM_COUNT) {
       alertEl.className = 'dispatch-alert alert-info';
-      alertEl.textContent = `ℹ️ 本版本目前共有 ${activeCap.staticCount} 題靜態種子題（動態補滿 100 題引擎將於第 2～3 棒擴充中），本次將以所勾選範圍內之種子題全數出題。`;
+      alertEl.textContent = `ℹ️ 本版本目前共有 ${activeCap.staticCount} 題靜態種子題，本次將以所勾選範圍內之種子題全數出題。`;
       alertEl.classList.remove('hidden');
     } else {
       alertEl.classList.add('hidden');
@@ -1330,11 +1329,19 @@
     // 步驟 4｜勾選單元並固定生成 100 題
     const pickerSection = $('homeUnitPickerSection');
     const guardAlert = $('homeUnitGuardAlert');
+    const subjectRatioHints = {
+      chinese: '填充／字音字形 35／單選 30／句序重組 15／配合 10／造句簡答 10',
+      math: '是非 15／單選 25／填充 25／手寫算式應用 35',
+      science: '是非 20／單選 30／複選 20／配合 15／填充 10／情境簡答 5',
+      social: '是非 20／單選 35／複選 15／配合 15／排序時間軸 10／情境簡答 5',
+      english: '單選 30／拼字填充 25／配合 20／句序重組 20／是非 5（含 TTS 朗讀 ≥ 25 題）'
+    };
     let unitSummary;
     if (activeCap.canGenerate) {
       pickerSection.classList.remove('hidden');
+      const ratioDesc = subjectRatioHints[d.subject] || '多元複合題型';
       $('unitPickerHint').textContent = activeCap.dynamicReady
-        ? '點整張卡片即可打勾並自動記憶；不論勾選 1 個或多個單元，皆固定生成 100 題防重複多元題型（是非 15／單選 25／填充 25／手寫算式應用 35）。'
+        ? `點整張卡片即可打勾並自動記憶；不論勾選 1 個或多個單元，皆固定生成 100 題防重複多元題型（${ratioDesc}）。`
         : '點整張卡片即可打勾並自動記憶；系統優先抽取未做過的靜態種子題，並隨機重排選項順序。';
 
       unitSummary = renderUnitPicker($('homeUnitPickerContainer'), {
@@ -1368,7 +1375,7 @@
     const canStartNow = activeCap.canGenerate && unitSummary.selectedQuestionCount > 0;
     $('btnStartNow').disabled = !canStartNow;
     if (!activeCap.canGenerate) {
-      $('btnStartNow').textContent = '🔧 此科動態引擎第 2～3 棒擴充中';
+      $('btnStartNow').textContent = '⚠️ 此科出題引擎未載入，請重新整理';
     } else if (unitSummary.selectedQuestionCount === 0) {
       $('btnStartNow').textContent = '⚠️ 請先勾選至少 1 個單元';
     } else if (activeCap.dynamicReady) {
@@ -1638,7 +1645,7 @@
       const pub = versionMap[subject] || getDefaultVersionsFor(grade, semester)[subject];
       const cap = resolveSubjectCapability(grade, semester, subject, pub);
       if (!cap.canGenerate) {
-        showToast('🔧 此科動態引擎第 2～3 棒擴充中，系統絕不以他版替代');
+        showToast('⚠️ 此科出題引擎未載入，請重新整理頁面後再試');
         return;
       }
       bankKeys = cap.hasStatic ? [cap.bankKey] : [];
@@ -3685,7 +3692,7 @@
         appState.dispatcher.grade = dispatch.grade;
         appState.dispatcher.subject = dispatch.subject;
         setView('home');
-        showToast('🔧 派卷連結指定的科目動態引擎第 2～3 棒擴充中，系統不會以他版替代', 4500);
+        showToast('⚠️ 派卷連結指定的科目出題引擎未載入，請重新整理頁面後再試', 4500);
         return;
       }
 
