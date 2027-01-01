@@ -63,16 +63,19 @@ def discover_bank_files() -> list[Path]:
     data_dir = ROOT / "data"
     files = sorted(
         p for p in data_dir.rglob("*.js")
-        if p.name != "registry.js"
+        if p.name not in ("registry.js", "curriculum_map.js")
     )
     return files
 
 
 def check_js_syntax(bank_files: list[Path]) -> None:
     js_files = [
+        ROOT / "js" / "generator.js",
+        ROOT / "js" / "gen_math.js",
         ROOT / "js" / "engine.js",
         ROOT / "sw.js",
         ROOT / "data" / "registry.js",
+        ROOT / "data" / "curriculum_map.js",
     ] + bank_files
 
     for path in js_files:
@@ -305,10 +308,13 @@ def check_security_and_integration(bank_files: list[Path], available_banks: dict
     code_files = [
         ROOT / "index.html",
         ROOT / "css" / "style.css",
+        ROOT / "js" / "generator.js",
+        ROOT / "js" / "gen_math.js",
         ROOT / "js" / "engine.js",
         ROOT / "manifest.json",
         ROOT / "sw.js",
         ROOT / "data" / "registry.js",
+        ROOT / "data" / "curriculum_map.js",
     ] + bank_files
 
     ext_url_re = re.compile(r"https?://", re.IGNORECASE)

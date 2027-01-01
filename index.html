@@ -6,8 +6,8 @@
   <meta name="theme-color" content="#1d4ed8">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
-  <meta name="description" content="臺中市豐原區南陽國小三～五年級多元題型平板測驗系統，支援家長自由切換康軒／翰林／南一版本、8 種國小考卷題型、手寫算式保存、英語離線朗讀與 PWA 離線使用。">
-  <title>南陽國小三～五年級多元題型平板測驗系統</title>
+  <meta name="description" content="臺中市豐原區南陽國小三～六年級多元題型平板測驗系統，依系統時間鎖定上下學期、自由切換康軒／翰林／南一版本、自勾單元固定生成 100 題動態測驗卷，支援 8 種題型、手寫算式保存、英語離線朗讀與 PWA 離線使用。">
+  <title>南陽國小三～六年級多元題型平板測驗系統</title>
   <link rel="manifest" href="./manifest.json">
   <link rel="icon" href="./icons/icon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="./css/style.css">
@@ -22,7 +22,7 @@
         </button>
         <div class="brand-group">
           <span class="brand-title" id="topBarTitle">南陽國小多元題型平板測驗系統</span>
-          <span class="brand-sub" id="topBarSub">臺中市豐原區南陽國小・版本解耦測驗引擎</span>
+          <span class="brand-sub" id="topBarSub">臺中市豐原區南陽國小・三～六年級動態 100 題引擎</span>
         </div>
       </div>
       <div class="top-bar-right">
@@ -36,24 +36,28 @@
 
     <!-- 主內容區 -->
     <main class="main-container">
-      <!-- ==================== 畫面一：家長版本設定與一鍵派卷首頁 ==================== -->
+      <!-- ==================== 畫面一：四步驟單科動態出題與派卷首頁 ==================== -->
       <section id="viewHome" class="view-section">
         <div class="hero-card">
           <div class="hero-text">
-            <p class="hero-eyebrow">臺中市豐原區南陽國小・108 課綱分版本平板測驗</p>
-            <h1 class="hero-title">三～五年級多元題型測驗與派卷中心</h1>
+            <p class="hero-eyebrow">臺中市豐原區南陽國小・108 課綱分版本動態出題架構</p>
+            <h1 class="hero-title">三～六年級多元題型 100 題測驗中心</h1>
             <p class="hero-desc">
-              家長可依年級與學期自由設定各科教科書版本（康軒／翰林／南一），按需載入嚴格對齊範圍的題庫，絕不以他版替代缺題。
+              單選年級 → 依系統日期強制鎖定上下學期 → 單選科目與版本 → 打勾單元固定生成 100 題防重複測驗卷，嚴守版本與學期不超綱。
             </p>
           </div>
           <div class="hero-stats" id="heroStats">
             <div class="stat-pill">
               <span class="stat-num" id="statTotalBanks">0</span>
-              <span class="stat-label">已建置版本卷</span>
+              <span class="stat-label">靜態種子卷</span>
             </div>
             <div class="stat-pill">
               <span class="stat-num" id="statTotalQuestions">0</span>
-              <span class="stat-label">示範總題數</span>
+              <span class="stat-label">靜態種子題</span>
+            </div>
+            <div class="stat-pill stat-pill-accent">
+              <span class="stat-num">100</span>
+              <span class="stat-label">每卷標準題數</span>
             </div>
           </div>
         </div>
@@ -70,87 +74,103 @@
           </div>
         </div>
 
-        <!-- 家長版本設定與派卷設定卡 -->
+        <!-- 家長與孩子四步驟出題派卷卡 -->
         <div class="card dispatcher-card">
           <div class="card-header">
             <div>
-              <h2 class="card-title">📋 家長版本設定與一鍵派卷</h2>
-              <p class="card-hint">依序選擇年級、學期、各科出版社版本與派卷範圍，系統會自動記住版本偏好</p>
+              <h2 class="card-title">📋 四步驟單科 100 題出題與派卷設定</h2>
+              <p class="card-hint">系統依臺灣學制自動鎖定當下學期，自動記住年級、各科版本與單元勾選偏好</p>
             </div>
           </div>
 
-          <!-- 步驟 1 & 2：年級與學期 -->
+          <!-- 步驟 1 & 2：單選年級 + 依系統時間強制鎖定學期 -->
           <div class="grade-sem-row">
             <div class="form-group" style="margin-bottom:0;">
-              <label class="form-label">1. 選擇年級</label>
-              <div id="gradeSelector" class="grade-grid" role="radiogroup" aria-label="選擇年級"></div>
+              <label class="form-label">步驟 1｜單選年級（三～六年級，自動記憶）</label>
+              <div id="gradeSelector" class="grade-grid grade-grid-4" role="radiogroup" aria-label="選擇年級"></div>
             </div>
             <div class="form-group" style="margin-bottom:0;">
-              <label class="form-label">2. 選擇學期</label>
-              <div id="semesterSelector" class="semester-grid" role="radiogroup" aria-label="選擇學期"></div>
+              <label class="form-label">步驟 2｜依系統時間強制鎖定學期</label>
+              <div id="semesterLockBox" class="semester-lock-box" role="status" aria-live="polite">
+                <div class="semester-lock-top">
+                  <span id="semesterLockBadge" class="badge badge-sem-lock">🔒 上學期（S1）</span>
+                  <span id="semesterDateText" class="semester-date-text">目前日期：--</span>
+                </div>
+                <p id="semesterRuleHint" class="semester-rule-hint">依臺灣學制自動鎖定，不開放手動切換以避免超綱</p>
+              </div>
             </div>
           </div>
 
-          <!-- 步驟 3：五科各別版本設定卡片 -->
-          <div class="form-group" style="margin-top:20px;">
+          <!-- 步驟 3：單獨選擇科別與出版社版本 -->
+          <div class="form-group" style="margin-top:22px;">
             <div class="section-inline-header">
               <div>
-                <label class="form-label" style="margin-bottom:2px;">3. 五科教科書版本設定（點擊即可自由切換並自動記憶）</label>
-                <p class="helper-text" style="margin-top:0;">綠點表示該版本已建置題庫；若選到尚未建置之版本，絕不會偷偷混用他版題目。</p>
+                <label class="form-label" style="margin-bottom:2px;">步驟 3｜單獨選擇科目與出版社版本（每科自由切換康軒／翰林／南一）</label>
+                <p class="helper-text" style="margin-top:0;">點選科目卡片單科作答；下方可直接切換該科版本並自動記憶，絕不以他版替代缺題。</p>
               </div>
               <button id="btnResetVersions" type="button" class="btn btn-ghost btn-sm">
-                ↺ 重設為預設版本
+                ↺ 重設本年級預設版本
               </button>
             </div>
-            <div id="versionMatrix" class="version-matrix"></div>
-          </div>
+            <div id="subjectSelector" class="subject-grid subject-grid-5" role="radiogroup" aria-label="單獨選擇測驗科目"></div>
 
-          <!-- 步驟 4：選擇派卷科目 -->
-          <div class="form-group">
-            <label class="form-label">4. 選擇本次派卷範圍（單科或五科綜合）</label>
-            <div id="subjectSelector" class="subject-grid" role="radiogroup" aria-label="選擇派卷範圍"></div>
+            <!-- 所選科別版本切換卡 -->
+            <div id="activePublisherPanel" class="active-publisher-panel">
+              <div class="active-pub-info">
+                <span id="activePubSubjectLabel" class="active-pub-title">📐 數學・出版社版本</span>
+                <span id="activePubStatusBadge" class="version-status-pill ready">⚡ 動態 100 題引擎就緒</span>
+              </div>
+              <div id="activePublisherButtons" class="publisher-btn-group" role="radiogroup" aria-label="切換出版社版本"></div>
+            </div>
+
             <div id="dispatchStatusAlert" class="dispatch-alert hidden" role="status"></div>
           </div>
 
-          <!-- 步驟 5：📌 選擇這次要考的單元範圍（平板大觸控勾選） -->
+          <!-- 步驟 4：打勾選單元並固定生成 100 題 -->
           <div id="homeUnitPickerSection" class="form-group unit-picker-section">
-            <label class="form-label">5. 📌 選擇這次要考的單元範圍（點整張卡片即可打勾，自動記憶）</label>
+            <div class="section-inline-header">
+              <div>
+                <label class="form-label" style="margin-bottom:2px;">步驟 4｜勾選要考的單元範圍（固定生成 100 題防重複測驗卷）</label>
+                <p id="unitPickerHint" class="helper-text" style="margin-top:0;">點整張卡片即可打勾，自動記憶於本機；不論勾選 1 個或多個單元，數學科皆穩定生成 100 題多元題型。</p>
+              </div>
+            </div>
             <div id="homeUnitPickerContainer"></div>
             <div id="homeUnitGuardAlert" class="dispatch-alert hidden" role="status"></div>
           </div>
 
-          <!-- 步驟 6 & 7：題數與洗牌 -->
-          <div class="form-row-split">
-            <div class="form-group">
-              <label class="form-label">6. 測驗題數上限</label>
-              <div id="countSelector" class="pill-group" role="radiogroup" aria-label="選擇題數"></div>
-              <p id="countHint" class="helper-text"></p>
-            </div>
+          <!-- 出題選項與防重複紀錄重置 -->
+          <div class="option-utility-row">
+            <label class="toggle-card" for="chkShuffle">
+              <input type="checkbox" id="chkShuffle" checked>
+              <span class="toggle-switch" aria-hidden="true"></span>
+              <span class="toggle-text">
+                <strong>隨機洗牌題目與選項順序</strong>
+                <small>每次出題自動避開近期已出題目指紋（滾動記憶 3,000 題）並重排選項</small>
+              </span>
+            </label>
 
-            <div class="form-group">
-              <label class="form-label">7. 出題選項</label>
-              <label class="toggle-card" for="chkShuffle">
-                <input type="checkbox" id="chkShuffle" checked>
-                <span class="toggle-switch" aria-hidden="true"></span>
-                <span class="toggle-text">
-                  <strong>隨機洗牌題目順序</strong>
-                  <small>每次練習自動打亂題號，避免死背位置</small>
-                </span>
-              </label>
+            <div class="dedup-utility-card">
+              <div class="dedup-info">
+                <strong>🛡️ 防重複題庫記憶</strong>
+                <small id="seenHashCountLabel">已記錄 0 筆近期出題指紋（上限 3,000 筆）</small>
+              </div>
+              <button id="btnResetSeenHashes" type="button" class="btn btn-ghost btn-sm">
+                🧹 重置防重複紀錄
+              </button>
             </div>
           </div>
 
-          <!-- 派卷連結預覽與動作按鈕 -->
+          <!-- 主出題按鈕與雙模式派卷連結 -->
           <div class="dispatch-panel">
             <div class="dispatch-actions dispatch-actions-primary">
               <button id="btnStartNow" type="button" class="btn btn-primary btn-lg btn-start-hero">
-                🚀 開始作答
+                🚀 開始作答（固定生成 100 題）
               </button>
             </div>
 
             <div class="share-mode-panel">
               <div class="share-mode-header">
-                <span class="share-url-label" id="shareUrlLabel">🔗 派卷連結預覽（兩種模式皆鎖定年級／版本且作答 100% 防偷看）</span>
+                <span class="share-url-label" id="shareUrlLabel">🔗 派卷連結預覽（兩種模式皆鎖定年級／當下學期／版本且作答 100% 防偷看）</span>
                 <div class="share-mode-pills" role="tablist" aria-label="切換派卷連結模式">
                   <button id="btnPreviewPickMode" type="button" class="pill-btn pill-btn-sm selected" role="tab" aria-selected="true">
                     孩子自選單元（pick=1）
@@ -185,7 +205,7 @@
               <h2 class="card-title">📕 累積錯題本（<span id="mistakeScopeLabel">五年級上學期</span>）</h2>
               <span class="badge badge-danger" id="mistakeCountBadge">0 題</span>
             </div>
-            <p class="card-desc">依「年級＋學期＋出版社版本」獨立累積錯題；重考答對後自動移出。</p>
+            <p class="card-desc">依「年級＋學期＋出版社版本」獨立累積錯題（含動態數學題與靜態種子題）；重考答對後自動移出。</p>
             <div id="mistakeSubjectPills" class="mistake-pills"></div>
             <div class="card-actions">
               <button id="btnPracticeMistakes" type="button" class="btn btn-danger" disabled>
@@ -215,10 +235,10 @@
       <section id="viewChildPick" class="view-section hidden">
         <div class="hero-card child-pick-hero">
           <div class="hero-text">
-            <p class="hero-eyebrow">🎯 孩子自選範圍模式・已鎖定年級與教科書版本</p>
+            <p class="hero-eyebrow">🎯 孩子自選範圍模式・已鎖定年級、當下學期與教科書版本</p>
             <h1 class="hero-title" id="childPickTitle">五年級上學期・數學（康軒版）</h1>
             <p class="hero-desc" id="childPickDesc">
-              請直接用手指或觸控筆點選下面要練習的單元（或直接點期中／期末快速篩選），選好後按「開始作答」！
+              請直接用手指或觸控筆點選下面要練習的單元（或點期中／期末快速篩選），選好後按「開始作答」即刻生成測驗卷！
             </p>
           </div>
         </div>
@@ -229,7 +249,7 @@
           <div class="card-header">
             <div>
               <h2 class="card-title">📌 選擇這次要考的單元範圍</h2>
-              <p class="card-hint" id="childPickLimitHint">點整張卡片即可打勾，系統會自動記住你的勾選範圍。</p>
+              <p class="card-hint" id="childPickLimitHint">點整張卡片即可打勾，系統會自動記住你的勾選範圍並固定生成 100 題測驗卷。</p>
             </div>
           </div>
 
@@ -238,7 +258,7 @@
 
           <div class="child-pick-footer">
             <button id="btnChildPickStart" type="button" class="btn btn-primary btn-lg btn-start-hero">
-              🚀 開始作答
+              🚀 開始作答（生成 100 題）
             </button>
           </div>
         </div>
@@ -266,7 +286,7 @@
         <!-- 單題模式上下題按鈕 -->
         <div id="singleNavBar" class="single-nav-bar no-print">
           <button id="btnPrevQ" type="button" class="btn btn-outline btn-lg">⬅ 上一題</button>
-          <span id="singleQuestionCounter" class="single-counter">第 1 / 10 題</span>
+          <span id="singleQuestionCounter" class="single-counter">第 1 / 100 題</span>
           <button id="btnNextQ" type="button" class="btn btn-primary btn-lg">下一題 ➡</button>
         </div>
       </section>
@@ -336,7 +356,7 @@
       <div class="bottom-bar-inner">
         <div class="progress-block">
           <div class="progress-meta">
-            <span id="progressText">已作答 0 / 10 題</span>
+            <span id="progressText">已作答 0 / 100 題</span>
             <span id="progressPercent">0%</span>
           </div>
           <div class="progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
@@ -393,7 +413,7 @@
     <div id="loadingOverlay" class="loading-overlay hidden no-print" role="status" aria-live="polite">
       <div class="loading-box">
         <div class="loading-spinner" aria-hidden="true"></div>
-        <span id="loadingText">正在載入指定版本題庫…</span>
+        <span id="loadingText">正在組裝 100 題多元題型測驗卷…</span>
       </div>
     </div>
 
@@ -401,8 +421,11 @@
     <div id="toast" class="toast hidden no-print" role="status" aria-live="polite"></div>
   </div>
 
-  <!-- 僅載入註冊表與核心引擎；各版本題庫改由引擎依需求動態按需載入 -->
+  <!-- 載入註冊表、全版本單元目錄、防重複調度器、數學動態引擎與核心介面引擎；靜態種子題庫仍由引擎按需動態載入 -->
   <script src="./data/registry.js"></script>
+  <script src="./data/curriculum_map.js"></script>
+  <script src="./js/generator.js"></script>
+  <script src="./js/gen_math.js"></script>
   <script src="./js/engine.js"></script>
 </body>
 </html>

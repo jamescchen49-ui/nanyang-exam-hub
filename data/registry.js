@@ -177,15 +177,17 @@
 
   global.EXAM_REGISTRY = {
     schoolName: '臺中市豐原區南陽國小',
-    appTitle: '三～五年級多元題型平板測驗系統',
-    appVersion: '2.2.0',
+    appTitle: '三～六年級多元題型平板測驗系統',
+    appVersion: '3.0.0',
     storagePrefix: 'nyes_exam_',
+    defaultQuestionCount: 100,
 
-    gradeOrder: [3, 4, 5],
+    gradeOrder: [3, 4, 5, 6],
     grades: {
       3: { id: 'g3', grade: 3, label: '三年級' },
       4: { id: 'g4', grade: 4, label: '四年級' },
-      5: { id: 'g5', grade: 5, label: '五年級' }
+      5: { id: 'g5', grade: 5, label: '五年級' },
+      6: { id: 'g6', grade: 6, label: '六年級' }
     },
 
     semesterOrder: [1, 2],
@@ -258,6 +260,20 @@
         science: 'kangxuan',
         social: 'kangxuan',
         english: 'kangxuan'
+      },
+      g6_s1: {
+        chinese: 'kangxuan',
+        math: 'kangxuan',
+        science: 'kangxuan',
+        social: 'kangxuan',
+        english: 'kangxuan'
+      },
+      g6_s2: {
+        chinese: 'kangxuan',
+        math: 'kangxuan',
+        science: 'kangxuan',
+        social: 'kangxuan',
+        english: 'kangxuan'
       }
     },
 
@@ -274,8 +290,48 @@
 
     AVAILABLE_BANKS: AVAILABLE_BANKS,
 
+    // 依臺灣學制強制鎖定上下學期：
+    // 8月1日～隔年1月31日（月份 8,9,10,11,12,1）強制鎖定上學期 s1 (1)
+    // 2月1日～7月31日（月份 2,3,4,5,6,7）強制鎖定下學期 s2 (2)
+    getCurrentLockedSemester: function (dateObj) {
+      const d = (dateObj && typeof dateObj.getMonth === 'function') ? dateObj : new Date();
+      const month = d.getMonth() + 1; // 1 ~ 12
+      if (month >= 2 && month <= 7) {
+        return 2;
+      }
+      return 1;
+    },
+
+    getLockedSemesterInfo: function (dateObj) {
+      const d = (dateObj && typeof dateObj.getMonth === 'function') ? dateObj : new Date();
+      const semester = this.getCurrentLockedSemester(d);
+      const pad = (n) => String(n).padStart(2, '0');
+      const dateText = `${d.getFullYear()}/${pad(d.getMonth() + 1)}/${pad(d.getDate())}`;
+      const semCfg = this.semesters[semester];
+      return {
+        semester,
+        id: semCfg.id,
+        label: semCfg.label,
+        short: semCfg.short,
+        month: d.getMonth() + 1,
+        dateText,
+        rangeText: semester === 1 ? '8/1～隔年 1/31 鎖定上學期' : '2/1～7/31 鎖定下學期'
+      };
+    },
+
     makeBankKey: function (grade, semester, subject, publisher) {
       return `g${grade}_s${semester}_${subject}_${publisher}`;
+    },
+
+    parseBankKey: function (bankKey) {
+      const m = String(bankKey || '').match(/^g(\d+)_s(\d+)_([a-z]+)_([a-z]+)$/);
+      if (!m) return null;
+      return {
+        grade: Number(m[1]),
+        semester: Number(m[2]),
+        subject: m[3],
+        publisher: m[4]
+      };
     },
 
     getBankMeta: function (grade, semester, subject, publisher) {
@@ -283,8 +339,48 @@
       return AVAILABLE_BANKS[key] || null;
     },
 
+    getCurriculumUnitsFor: function (grade, semester, subject, publisher) {
+      const map = global.CURRICULUM_MAP;
+      const gKey = `g${grade}`;
+      const sKey = `s${semester}`;
+      if (
+        map &&
+        map[gKey] &&
+        map[gKey][sKey] &&
+        map[gKey][sKey][subject] &&
+        Array.isArray(map[gKey][sKey][subject][publisher])
+      ) {
+        return map[gKey][sKey][subject][publisher];
+      }
+      return [];
+    },
+
     getBankUnits: function (bankKey) {
+      const parsed = this.parseBankKey(bankKey);
       const meta = AVAILABLE_BANKS[bankKey];
+      if (parsed) {
+        const curUnits = this.getCurriculumUnitsFor(
+          parsed.grade,
+          parsed.semester,
+          parsed.subject,
+          parsed.publisher
+        );
+        if (curUnits.length > 0) {
+          const metaMap = {};
+          if (meta && Array.isArray(meta.units)) {
+            meta.units.forEach((u) => {
+              metaMap[u.id] = u;
+            });
+          }
+          return curUnits.map((u) => ({
+            id: u.id,
+            label: u.label,
+            period: u.period,
+            topicKeys: Array.isArray(u.topicKeys) ? u.topicKeys.slice() : [],
+            count: metaMap[u.id] && typeof metaMap[u.id].count === 'number' ? metaMap[u.id].count : 0
+          }));
+        }
+      }
       return (meta && Array.isArray(meta.units)) ? meta.units : [];
     },
 
