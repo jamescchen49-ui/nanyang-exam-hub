@@ -36,6 +36,10 @@
   - 分年級／版本錯題本（`nyes_exam_mistakes_*`，如 `nyes_exam_mistakes_g5_s1_kangxuan`）
   - 其餘作答狀態鍵名（如 `nyes_exam_prefs`、`nyes_exam_active_session`、`nyes_exam_last_result`、`nyes_exam_history`）
   - 擴充題庫或資料 Schema 時，新欄位必須具備安全預設值，不得破壞既有作答進度與偏好設定。
+- **極簡實作三鐵律**：
+  1. **原生優先**：優先使用瀏覽器原生 HTML 元素與原生 JS API（例如日期輸入優先用 `<input type="date">`），嚴禁為了簡單功能手刻上百行複雜元件或過度抽象。
+  2. **最小改動範圍**：只修改與本次任務直接相關的區塊，嚴禁順手重構無關程式碼。
+  3. **簡化解法不減防呆**：追求最簡實作，但嚴禁刪減輸入驗證、錯誤處理、資料向下相容與資安檢查。
 
 ---
 
