@@ -20,6 +20,7 @@
 ## 3. Git 與資安紅線
 - **同步優先**：每次開始修改與執行 `git push` 前，必須先執行 `git fetch origin && git pull`。
 - **嚴禁強制推送**：任何情況下皆嚴禁使用 `git push --force` 或 `git push -f`。
+- **Issue 派工與分支流程**：若使用者指定依 Issue 編號開發（例如「讀 Issue #N」），必開新分支 `fix/issue-N` 或 `feat/issue-N` 提交並發起 Pull Request，待 CI（`.github/workflows/ci.yml`）綠燈後由使用者審核合併；若未指定分支則維持直推 `main`。
 - **公開倉庫零個資**：本倉庫為 **Public 公開倉庫**，嚴禁在任何程式碼、題庫、設定檔、註解、測試資料或 Git Commit 中寫入任何孩子個資或真實姓名（包含班級、座號、學號、電話、電子郵件或其他可識別個人身分的資訊）。
 
 ---
@@ -39,6 +40,9 @@
 ---
 
 ## 5. 專屬保護清單（嚴禁破壞既有行為）
+
+- **【預設驗證指令】**：`node scripts/check.mjs && node scripts/verify_generator.mjs && python3 scripts/verify_bank.py`
+- **【嚴禁刪除或破壞】**：5 步驟流程與依系統時間鎖定上下學期、每回固定 100 題與 8 種題型配比、`math_work` 向量筆畫座標陣列（嚴禁存 PNG Base64 進 `localStorage`）、家長雙派卷連結（`pick=1` 與 `lock=1&units=...`）、分年級錯題本與既有 `nyes_exam_*` 儲存鍵、108 課綱審定目錄範圍防超綱紅線。
 
 ### 5.1 五步驟鎖定流程
 - **依系統日期強制鎖定上下學期**：依 `new Date()` 自動鎖定學期——**8/1～1/31 鎖定 `s1`（上學期）**、**2/1～7/31 鎖定 `s2`（下學期）**，**嚴禁恢復手動切換學期按鈕**。
@@ -76,8 +80,8 @@
 ---
 
 ## 6. 預設驗證指令
-往後凡修改程式碼或題庫，**推送前必跑以下指令且須全數 PASS**（搭配必要之 `node --check` JS 語法檢查）：
+往後凡修改程式碼或題庫，**推送前必跑以下三道門禁指令且須全數 PASS**（搭配必要之 `node --check` JS 語法檢查）：
 
 ```bash
-node scripts/verify_generator.mjs && python3 scripts/verify_bank.py
+node scripts/check.mjs && node scripts/verify_generator.mjs && python3 scripts/verify_bank.py
 ```

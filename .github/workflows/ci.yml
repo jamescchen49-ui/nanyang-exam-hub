@@ -1,0 +1,40 @@
+name: CI 自動門禁檢查
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+
+jobs:
+  exam-hub-guard:
+    name: 離線門禁、生成器與題庫驗證
+    runs-on: ubuntu-latest
+    steps:
+      - name: 檢出程式碼（含完整歷史以比對 sw.js 快取遞增）
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: 設定 Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: 設定 Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: 門禁 1｜執行離線與快取自檢腳本
+        env:
+          GITHUB_EVENT_BEFORE: ${{ github.event.before }}
+        run: node scripts/check.mjs
+
+      - name: 門禁 2｜執行動態題目生成器驗證
+        run: node scripts/verify_generator.mjs
+
+      - name: 門禁 3｜執行靜態種子題庫完整性驗證
+        run: python3 scripts/verify_bank.py
