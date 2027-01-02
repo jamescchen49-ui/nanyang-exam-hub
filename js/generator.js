@@ -9,6 +9,7 @@
 (function (global) {
   'use strict';
 
+  // === [SEC-GENERATOR] 100 題組卷、3,000 筆滾動記憶與卷內零重複引擎 ===
   const SEEN_STORAGE_KEY = 'nyes_exam_seen_hashes';
   const MAX_SEEN_HASHES = 3000;
 

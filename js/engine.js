@@ -665,6 +665,7 @@
     return summary;
   }
 
+  // === [SEC-WRONG-BOOK] ===
   /* ==================== 分年級＋學期＋版本 累積錯題本（含動態題快照支援） ==================== */
   function getMistakeStorageKey(grade, semester, publisher) {
     return `${STORAGE_KEYS.MISTAKES_PREFIX}g${grade}_s${semester}_${publisher}`;
@@ -1114,6 +1115,7 @@
   }
 
   // === [SEC-SEMESTER-LOCK] ===
+  // === [SEC-SETUP] ===
   /* ==================== 首頁：四步驟單科動態出題與雙模式派卷器 ==================== */
   function syncLockedSemester() {
     const info = global.EXAM_REGISTRY.getLockedSemesterInfo(new Date());
@@ -3196,6 +3198,7 @@
     return lines.join('\n');
   }
 
+  // === [SEC-WRONG-BOOK-UI] ===
   /* ==================== 分年級與分版本累積錯題本畫面 ==================== */
   function renderMistakeView() {
     const d = appState.dispatcher;
@@ -3353,6 +3356,7 @@
   }
 
   // === [SEC-URL-PARAMS] ===
+  // === [SEC-PARAMS] ===
   /* ==================== URL 雙模式派卷連結解析（模式 A: pick=1｜模式 B: lock=1&units/period） ==================== */
   function resolveLockedUnitsFromUrl(grade, semester, subject, versionMap, periodParam, unitsParam) {
     const info = resolveDispatchBanks(grade, semester, subject, versionMap);

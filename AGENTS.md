@@ -13,6 +13,7 @@
 ## 2. 防爆額度與單線鐵律
 - **嚴禁派出任何 Subagent**：所有分析、修改、驗證與 Git 操作皆須全程單線直接執行，不得呼叫任何 Subagent。
 - **檔案定位與局部讀寫**：開新任務先讀 `docs/MAP.md` 定位目標檔案，修改 `js/engine.js` 優先依 `[SEC-*]` 區塊錨點（`[SEC-TTS]`、`[SEC-CANVAS]`、`[SEC-SEMESTER-LOCK]`、`[SEC-EXAM-FLOW]`、`[SEC-QUESTION-RENDER]`、`[SEC-GRADING]`、`[SEC-URL-PARAMS]`）局部讀寫，避免整檔反覆讀取消耗額度。
+- 修改程式碼前，先查閱 `docs/MAP.md` 定位 `[SEC-XXX]` 區塊錨點，僅讀取並修改目標區塊以節省 Token。
 - **免開瀏覽器沙盒截圖驗證**：為節省額度，修改前端或題庫時不需開啟瀏覽器沙盒截圖驗證，一律以自動化驗證腳本全數 PASS 為準（實機顯示與操作交由開發者於手機／平板測試）。
 
 ---
