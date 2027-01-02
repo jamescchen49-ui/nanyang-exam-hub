@@ -45,8 +45,10 @@ function fail(msg) {
 
 function normalizeStem(text) {
   return String(text == null ? '' : text)
+    .replace(/\u3000/g, ' ')
+    .replace(/[\uFF01-\uFF5E]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0xfee0))
     .replace(/\s+/g, '')
-    .replace(/[，。！？、；：（）()「」『』]/g, '')
+    .replace(/[，。！？、；：（）()「」『』【】《》〈〉—…‧·.,!?;:'"＂＇]/g, '')
     .toLowerCase();
 }
 
@@ -72,6 +74,7 @@ function loadSandbox() {
     Array,
     Object,
     Number,
+    BigInt,
     String,
     Boolean,
     JSON,
@@ -90,7 +93,8 @@ function loadSandbox() {
     'js/gen_chinese.js',
     'js/gen_science.js',
     'js/gen_social.js',
-    'js/gen_english.js'
+    'js/gen_english.js',
+    'js/engine.js'
   ];
 
   for (const rel of scripts) {
@@ -175,7 +179,7 @@ function checkSemesterLock(sandbox) {
   }
 }
 
-function validatePaper(paper, ctxLabel, subject, grade, semester, checkExactRatio) {
+function validatePaper(paper, ctxLabel, subject, grade, semester, checkExactRatio, computePaperFp) {
   if (!paper || paper.status !== 'ok') {
     fail(`${ctxLabel} 生成失敗：status=${paper?.status}, msg=${paper?.message}`);
     return null;
@@ -188,6 +192,7 @@ function validatePaper(paper, ctxLabel, subject, grade, semester, checkExactRati
 
   const idSet = new Set();
   const stemSet = new Set();
+  const paperFpSet = new Set();
   const typeCounts = {};
   let ttsCount = 0;
 
@@ -206,6 +211,12 @@ function validatePaper(paper, ctxLabel, subject, grade, semester, checkExactRati
     const stemKey = normalizeStem(q.q);
     if (stemSet.has(stemKey)) fail(`${qTag} 單卷內題幹重複：${q.q.slice(0, 40)}`);
     stemSet.add(stemKey);
+
+    const paperFp = typeof computePaperFp === 'function'
+      ? computePaperFp(q)
+      : `${q.type}|${stemKey}`;
+    if (paperFpSet.has(paperFp)) fail(`${qTag} 單卷內題目指紋重複：${paperFp.slice(0, 50)}`);
+    paperFpSet.add(paperFp);
 
     const serialized = JSON.stringify(q);
     if (/\bNaN\b|\bundefined\b/.test(serialized)) {
@@ -367,7 +378,8 @@ function runMatrixStressTest(sandbox) {
             subject,
             grade,
             semester,
-            !hasLegacyExtraSeedType
+            !hasLegacyExtraSeedType,
+            gen.computePaperFingerprint
           );
           totalPapersTested += 1;
 
@@ -391,7 +403,8 @@ function runMatrixStressTest(sandbox) {
               subject,
               grade,
               semester,
-              true
+              true,
+              gen.computePaperFingerprint
             );
             totalPapersTested += 1;
           }
@@ -418,7 +431,8 @@ function runMatrixStressTest(sandbox) {
             subject,
             grade,
             semester,
-            !singleHasLegacyExtra
+            !singleHasLegacyExtra,
+            gen.computePaperFingerprint
           );
           totalPapersTested += 1;
 
@@ -489,7 +503,15 @@ function runDedupTwoRoundTest(sandbox) {
       recordSeen: true
     });
 
-    validatePaper(r2, `[第2回防重複:${c.mode}] g${c.grade}_s${c.semester}_${c.subject}_${c.publisher}`, c.subject, c.grade, c.semester, true);
+    validatePaper(
+      r2,
+      `[第2回防重複:${c.mode}] g${c.grade}_s${c.semester}_${c.subject}_${c.publisher}`,
+      c.subject,
+      c.grade,
+      c.semester,
+      true,
+      gen.computePaperFingerprint
+    );
 
     const fp1 = new Set(r1.questions.map((q) => gen.computeQuestionFingerprint(q)));
     const stem1 = new Set(r1.questions.map((q) => normalizeStem(q.q)));
@@ -616,6 +638,172 @@ function checkSecurityAndPaths() {
   }
 }
 
+function runIntraPaperZeroDupCheck(sandbox) {
+  const gen = sandbox.EXAM_GENERATOR;
+  const reg = sandbox.EXAM_REGISTRY;
+  if (typeof gen.computePaperFingerprint !== 'function') {
+    fail('EXAM_GENERATOR 缺少 computePaperFingerprint 函式');
+    return { checkedPapers: 0 };
+  }
+
+  let checkedPapers = 0;
+  // 針對五科各抽檢「單選 1 單元」與「多單元」連續 3 回（含 seen_hashes 飽和後 fallback 重抽），嚴格要求每份 100 題卷內零重複
+  const scenarios = [
+    { grade: 5, semester: 1, publisher: 'kangxuan', subject: 'math', unitSlice: [9, 10], label: '五上數學單單元(柱體錐體和球)' },
+    { grade: 5, semester: 1, publisher: 'kangxuan', subject: 'math', unitSlice: [0, 5], label: '五上數學多單元(期中5單元)' },
+    { grade: 6, semester: 2, publisher: 'kangxuan', subject: 'math', unitSlice: [0, 1], label: '六下數學單單元' },
+    { grade: 4, semester: 1, publisher: 'hanlin', subject: 'math', unitSlice: [1, 2], label: '四上數學單單元' },
+    { grade: 5, semester: 1, publisher: 'nanyi', subject: 'chinese', unitSlice: [0, 1], label: '五上國語單單元' },
+    { grade: 5, semester: 1, publisher: 'kangxuan', subject: 'science', unitSlice: [0, 1], label: '五上自然單單元' },
+    { grade: 5, semester: 1, publisher: 'kangxuan', subject: 'social', unitSlice: [0, 2], label: '五上社會多單元' },
+    { grade: 5, semester: 1, publisher: 'kangxuan', subject: 'english', unitSlice: [0, 1], label: '五上英語單單元' }
+  ];
+
+  for (const sc of scenarios) {
+    gen.clearSeenHashes();
+    const units = sandbox.getCurriculumUnits(sc.grade, sc.semester, sc.subject, sc.publisher);
+    const pickedUnits = units.slice(sc.unitSlice[0], sc.unitSlice[1]);
+    const selectedUnitIds = pickedUnits.length > 0 ? pickedUnits.map((u) => u.id) : [units[0].id];
+    const bankKey = reg.makeBankKey(sc.grade, sc.semester, sc.subject, sc.publisher);
+    const staticSeeds = Array.isArray(sandbox.EXAM_BANK?.[bankKey]) ? sandbox.EXAM_BANK[bankKey] : [];
+
+    for (let round = 1; round <= 3; round++) {
+      const paper = gen.generateExamPaper({
+        grade: sc.grade,
+        semester: sc.semester,
+        subject: sc.subject,
+        publisher: sc.publisher,
+        selectedUnitIds,
+        staticSeeds,
+        targetCount: 100,
+        shuffle: true,
+        recordSeen: true
+      });
+      validatePaper(
+        paper,
+        `[卷內零重複:${sc.label}:第${round}回]`,
+        sc.subject,
+        sc.grade,
+        sc.semester,
+        false,
+        gen.computePaperFingerprint
+      );
+      checkedPapers += 1;
+    }
+  }
+
+  // 額外抽驗所有 74 個數學主題單獨抽 100 題均零重複
+  const mathTopics = sandbox.GEN_SUBJECTS?.math?.supportedTopics || [];
+  for (const topicKey of mathTopics) {
+    const dynQs = sandbox.GEN_SUBJECTS.math.generate({
+      grade: 5,
+      semester: 2,
+      subject: 'math',
+      publisher: 'kangxuan',
+      units: [{ id: 'u1', label: topicKey, period: 'midterm', topicKeys: [topicKey] }],
+      targetTotal: 100,
+      needCount: 100,
+      existingQuestions: [],
+      seenHashes: new Set(),
+      excludeHashes: new Set(),
+      paperStemSet: new Set(),
+      paperFingerprints: new Set(),
+      computeFingerprint: gen.computeQuestionFingerprint,
+      computePaperFingerprint: gen.computePaperFingerprint,
+      normalizeStem: gen.normalizeStem
+    });
+    const fpSet = new Set();
+    const stemSet = new Set();
+    if (dynQs.length !== 100) {
+      fail(`[數學單主題零重複:${topicKey}] 題數不足 100 題（實際 ${dynQs.length} 題）`);
+    }
+    for (const q of dynQs) {
+      const fp = gen.computePaperFingerprint(q);
+      const st = gen.normalizeStem(q.q);
+      if (fpSet.has(fp) || stemSet.has(st)) {
+        fail(`[數學單主題零重複:${topicKey}] 出現卷內重複題：${q.q.slice(0, 40)}`);
+        break;
+      }
+      fpSet.add(fp);
+      stemSet.add(st);
+    }
+    checkedPapers += 1;
+  }
+
+  return { checkedPapers };
+}
+
+function runMathGradingUnitTests(sandbox) {
+  const grading = sandbox.EXAM_GRADING;
+  if (!grading || typeof grading.gradeQuestion !== 'function' || typeof grading.isMathAnswerMatch !== 'function') {
+    fail('js/engine.js 未正確匯出 EXAM_GRADING 判題函式');
+    return { totalCases: 0 };
+  }
+
+  const cases = [
+    // 標準解答無單位、作答有單位（判對）
+    { name: 'fill: 120公分 vs 120', type: 'fill', expected: ['120', '120.0'], given: '120公分', want: true },
+    { name: 'math_work: 120公分 vs 120', type: 'math_work', expected: ['120', '120.0'], ansUnit: '公分', given: '120公分', want: true },
+    { name: 'fill: 8個面 vs 8', type: 'fill', expected: ['8'], given: '8個面', want: true },
+    { name: 'math_work: 8個面 vs 8 (無ansUnit)', type: 'math_work', expected: ['8'], ansUnit: '', given: '8個面', want: true },
+    { name: 'fill: 22個 vs 22', type: 'fill', expected: ['22'], given: '22個', want: true },
+    { name: 'math_work: 22個面 vs 22 (ansUnit=個)', type: 'math_work', expected: ['22'], ansUnit: '個', given: '22個面', want: true },
+    // 標準解答有單位、作答無單位（雙向寬容判對）
+    { name: 'fill: 5 vs 5 條', type: 'fill', expected: ['5 條'], given: '5', want: true },
+    { name: 'math_work: 5 vs 5 條', type: 'math_work', expected: ['5 條'], ansUnit: '', given: '5', want: true },
+    // 前置贅字、全形數字、千分位逗號、英文大小寫單位、小數與分數等值（判對）
+    { name: 'fill: 答：約 1,200 CM vs 1200', type: 'fill', expected: ['1200'], given: '答：約 1,200 CM', want: true },
+    { name: 'fill: 共８個頂點 vs 8', type: 'fill', expected: ['8'], given: '共８個頂點', want: true },
+    { name: 'math_work: 120.00公分 vs 120', type: 'math_work', expected: ['120'], ansUnit: '公分', given: '120.00公分', want: true },
+    { name: 'math_work: 4 1/12 公升 vs 4又1/12', type: 'math_work', expected: ['4又1/12', '49/12'], ansUnit: '公升', given: '4 1/12 公升', want: true },
+    { name: 'fill: 0.75 公尺 vs 3/4', type: 'fill', expected: ['3/4'], given: '0.75 公尺', want: true },
+    { name: 'fill: 5L vs 5 公升', type: 'fill', expected: ['5 公升'], given: '5L', want: true },
+    { name: 'fill: 非數值比較符號 ＜ vs <', type: 'fill', expected: ['<'], given: '＜', want: true },
+    // 數值不符、算式、多數字或非法後綴（必判錯）
+    { name: 'fill: 15條 vs 5條 (必錯)', type: 'fill', expected: ['5條'], given: '15條', want: false },
+    { name: 'math_work: 15條 vs 5條 (必錯)', type: 'math_work', expected: ['5條'], ansUnit: '條', given: '15條', want: false },
+    { name: 'fill: 12+3 vs 12 (算式必錯)', type: 'fill', expected: ['12'], given: '12+3', want: false },
+    { name: 'math_work: 12+3 vs 15 (未化簡算式必錯)', type: 'math_work', expected: ['15'], ansUnit: '', given: '12+3', want: false },
+    { name: 'fill: 12和15 vs 12 (多數字必錯)', type: 'fill', expected: ['12'], given: '12和15', want: false },
+    { name: 'math_work: 12,15 vs 1215 (非千分位逗號必錯)', type: 'math_work', expected: ['1215'], ansUnit: '', given: '12,15', want: false },
+    { name: 'fill: 120xyz vs 120 (非法單位必錯)', type: 'fill', expected: ['120'], given: '120xyz', want: false }
+  ];
+
+  for (const tc of cases) {
+    let q;
+    let ans;
+    if (tc.type === 'fill') {
+      q = {
+        id: 'ut_fill',
+        subject: 'math',
+        type: 'fill',
+        points: 1,
+        blanks: [{ accept: tc.expected }]
+      };
+      ans = [tc.given];
+    } else {
+      q = {
+        id: 'ut_mw',
+        subject: 'math',
+        type: 'math_work',
+        points: 1,
+        ans: tc.expected,
+        ansUnit: tc.ansUnit || '',
+        steps: ['step']
+      };
+      ans = { mode: 'draw', strokes: [], textWork: '', finalAns: tc.given };
+    }
+
+    const res = grading.gradeQuestion(q, ans);
+    const got = res.status === 'correct';
+    if (got !== tc.want) {
+      fail(`[數學寬容判題失敗] ${tc.name}：預期 ${tc.want ? '答對' : '答錯'}，實際 ${got ? '答對' : '答錯'}`);
+    }
+  }
+
+  return { totalCases: cases.length };
+}
+
 function main() {
   console.log('=== 南陽國小三～六年級五科動態出題引擎 總驗收開始 ===\n');
 
@@ -624,6 +812,8 @@ function main() {
   checkSemesterLock(sandbox);
   const { totalPapersTested, subjectRatioStats } = runMatrixStressTest(sandbox);
   const dedupReport = runDedupTwoRoundTest(sandbox);
+  const zeroDupRes = runIntraPaperZeroDupCheck(sandbox);
+  const mathGradeRes = runMathGradingUnitTests(sandbox);
   checkSecurityAndPaths();
 
   console.log(`1. 系統日期鎖定學期驗證：13 個關鍵月份與邊界日期（1月、8~12月 -> s1；2~7月 -> s2）檢核完畢。`);
@@ -645,7 +835,9 @@ function main() {
     console.log(`   - ${subj.padEnd(8)} => ${allInfo} ｜ ${singleInfo}`);
   }
 
-  console.log('4. 安全與規範掃描：零外部 CDN、零個資、全相對路徑（./...）、五科全載入與無待擴充殘留。');
+  console.log(`4. 單份 100 題卷內零重複強化檢測：實測 ${zeroDupRes.checkedPapers} 份考卷（含單單元／多單元連續 3 回抽題與全部 74 個數學主題），卷內重複數均為 0。`);
+  console.log(`5. 數學科單位寬容數值判題單元測試：共 ${mathGradeRes.totalCases} 組（涵蓋 fill 與 math_work 雙向單位、分數小數、贅字、算式與多數字防誤判）檢核完畢。`);
+  console.log('6. 安全與規範掃描：零外部 CDN、零個資、全相對路徑（./...）、五科全載入與無待擴充殘留。');
 
   if (errors.length > 0) {
     console.error(`\n=== 驗收失敗：共發現 ${errors.length} 項錯誤 ===`);
@@ -656,7 +848,7 @@ function main() {
     process.exit(1);
   }
 
-  console.log('\n=== ALL PASS：三～六年級全版本五科 240 份壓力測驗卷（24,000 題）、防重複兩回檢核、學期鎖定與安全紅線全數通過！ ===');
+  console.log('\n=== ALL PASS：三～六年級全版本五科壓力測驗卷、卷內零重複強化檢測、數學單位寬容判題測試、學期鎖定與安全紅線全數通過！ ===');
 }
 
 main();

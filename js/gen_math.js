@@ -740,17 +740,38 @@
   };
 
   TOPIC_GENERATORS.g3_frac_add_sub = function (qType) {
-    const den = randInt(6, 12);
-    const a = randInt(3, den - 1);
-    const b = randInt(1, a - 1);
-    const diff = a - b;
+    const den = randInt(6, 16);
+    const treat = pick([
+      { name: '巧克力', unit: '顆' },
+      { name: '餅乾', unit: '片' },
+      { name: '草莓', unit: '顆' },
+      { name: '軟糖', unit: '顆' },
+      { name: '蘋果派', unit: '塊' }
+    ]);
+    const isSub = Math.random() < 0.6;
+    if (isSub) {
+      const a = randInt(3, den - 1);
+      const b = randInt(1, a - 1);
+      const diff = a - b;
+      return fromNumericProblem(qType, {
+        stem: `一盒${treat.name}有 ${den} ${treat.unit}，小安原本有 ${a}/${den} 盒，吃掉 ${b}/${den} 盒後，還剩下幾${treat.unit}？（提示：${den} ${treat.unit}為 1 盒）`,
+        ansNum: diff,
+        ansUnit: treat.unit,
+        distractors: [a + b, den - diff, diff + 1],
+        steps: [`${a}/${den} － ${b}/${den} ＝ ${diff}/${den}（盒）`, `${diff}/${den} 盒等於 ${diff} ${treat.unit}`],
+        exp: `剩下 ${diff}/${den} 盒，也就是 ${diff} ${treat.unit}。`
+      });
+    }
+    const a = randInt(1, Math.floor(den / 2));
+    const b = randInt(1, den - a);
+    const sum = a + b;
     return fromNumericProblem(qType, {
-      stem: `一盒巧克力有 ${den} 顆，小安原本有 ${a}/${den} 盒，吃掉 ${b}/${den} 盒後，還剩下幾顆？（提示：${den} 顆為 1 盒）`,
-      ansNum: diff,
-      ansUnit: '顆',
-      distractors: [a + b, den - diff, diff + 1],
-      steps: [`${a}/${den} － ${b}/${den} ＝ ${diff}/${den}（盒）`, `${diff}/${den} 盒等於 ${diff} 顆`],
-      exp: `剩下 ${diff}/${den} 盒，也就是 ${diff} 顆。`
+      stem: `一盒${treat.name}有 ${den} ${treat.unit}，小明有 ${a}/${den} 盒，小華又給他 ${b}/${den} 盒，合起來共有幾${treat.unit}？（提示：${den} ${treat.unit}為 1 盒）`,
+      ansNum: sum,
+      ansUnit: treat.unit,
+      distractors: [Math.abs(a - b) || 1, sum + 1, Math.max(1, sum - 1)],
+      steps: [`${a}/${den} ＋ ${b}/${den} ＝ ${sum}/${den}（盒）`, `${sum}/${den} 盒等於 ${sum} ${treat.unit}`],
+      exp: `合起來有 ${sum}/${den} 盒，也就是 ${sum} ${treat.unit}。`
     });
   };
 
@@ -822,28 +843,42 @@
   };
 
   TOPIC_GENERATORS.g4_angle_deg = function (qType) {
-    const mode = randInt(0, 1);
+    const mode = randInt(0, 2);
     if (mode === 0) {
-      const a = randInt(28, 142);
+      const a = randInt(15, 165);
       const ans = 180 - a;
       return fromNumericProblem(qType, {
         stem: `角 1 和角 2 排在一直線上合成一個平角（180 度），已知角 1 是 ${a} 度，角 2 是多少度？`,
         ansNum: ans,
         ansUnit: '度',
-        distractors: [90 - Math.min(a, 80), 360 - a, ans + 10],
+        distractors: [Math.abs(90 - a) || 10, 360 - a, ans + 10],
         steps: [`平角是 180 度`, `180 － ${a} ＝ ${ans}（度）`],
         exp: `平角為 180 度，故角 2 ＝ 180 － ${a} ＝ ${ans} 度。`
       });
     }
-    const hrs = randInt(1, 5);
-    const ans = hrs * 30;
+    if (mode === 1) {
+      const a = randInt(12, 78);
+      const ans = 90 - a;
+      return fromNumericProblem(qType, {
+        stem: `角 1 和角 2 合起來剛好是一個直角（90 度），已知角 1 是 ${a} 度，角 2 是多少度？`,
+        ansNum: ans,
+        ansUnit: '度',
+        distractors: [180 - a, ans + 10, Math.max(1, ans - 10)],
+        steps: [`直角是 90 度`, `90 － ${a} ＝ ${ans}（度）`],
+        exp: `直角為 90 度，故角 2 ＝ 90 － ${a} ＝ ${ans} 度。`
+      });
+    }
+    const startHr = randInt(1, 12);
+    const step = randInt(1, 10);
+    const endHr = ((startHr - 1 + step) % 12) + 1;
+    const ans = step * 30;
     return fromNumericProblem(qType, {
-      stem: `時鐘的指針從 12 順時針旋轉到 ${hrs}，一共旋轉了多少度？`,
+      stem: `時鐘的指針從 ${startHr} 順時針旋轉到 ${endHr}，一共旋轉了多少度？`,
       ansNum: ans,
       ansUnit: '度',
-      distractors: [hrs * 15, hrs * 60, 360 - ans],
-      steps: [`鐘面一圈 360 度平分成 12 大格，每大格是 360 ÷ 12 ＝ 30 度`, `${hrs} 大格 ＝ 30 × ${hrs} ＝ ${ans}（度）`],
-      exp: `每大格 30 度，共旋轉 30 × ${hrs} ＝ ${ans} 度。`
+      distractors: [step * 15, step * 60, Math.abs(360 - ans) || 180],
+      steps: [`鐘面一圈 360 度平分成 12 大格，每大格是 360 ÷ 12 ＝ 30 度`, `共轉了 ${step} 大格 ＝ 30 × ${step} ＝ ${ans}（度）`],
+      exp: `每大格 30 度，共旋轉 30 × ${step} ＝ ${ans} 度。`
     });
   };
 
@@ -1639,30 +1674,49 @@
   };
 
   TOPIC_GENERATORS.g5_frac_unit_mul = function (qType) {
-    const den = randInt(3, 12);
-    const k = randInt(2, 18);
+    const den = randInt(3, 15);
+    const k = randInt(2, 24);
     const whole = den * k;
+    const item = pick([
+      { box: '一盒餅乾', unit: '片', action: '吃掉了' },
+      { box: '一包貼紙', unit: '張', action: '用掉了' },
+      { box: '一袋彈珠', unit: '顆', action: '分出了' },
+      { box: '一疊色紙', unit: '張', action: '剪用了' },
+      { box: '一箱蘋果', unit: '顆', action: '送出了' }
+    ]);
     return fromNumericProblem(qType, {
-      stem: `一盒餅乾有 ${whole} 片，吃掉其中的 1/${den} 盒，請問吃掉了幾片餅乾？`,
+      stem: `${item.box}有 ${whole} ${item.unit}，${item.action}其中的 1/${den}，請問共${item.action}幾${item.unit}？`,
       ansNum: k,
-      ansUnit: '片',
+      ansUnit: item.unit,
       distractors: [whole - k, k + 1, den],
-      steps: [`乘以 1/${den} 相當於除以 ${den}`, `${whole} × 1/${den} ＝ ${whole} ÷ ${den} ＝ ${k}（片）`],
-      exp: `${whole} × 1/${den} ＝ ${k} 片。`
+      steps: [`乘以 1/${den} 相當於除以 ${den}`, `${whole} × 1/${den} ＝ ${whole} ÷ ${den} ＝ ${k}（${item.unit}）`],
+      exp: `${whole} × 1/${den} ＝ ${k} ${item.unit}。`
     });
   };
 
   TOPIC_GENERATORS.g5_time_mul_div = function (qType) {
-    const mins = randInt(14, 48);
-    const times = randInt(3, 8);
+    const mins = randInt(12, 55);
+    const times = randInt(3, 12);
     const total = mins * times;
+    const isMul = Math.random() < 0.6;
+    if (isMul) {
+      const task = pick(['做一份模型', '練一首鋼琴曲', '跑完一圈操場', '完成一篇閱讀筆記', '組裝一個積木']);
+      return fromNumericProblem(qType, {
+        stem: `${task}需要 ${mins} 分鐘，連續進行 ${times} 次一共需要多少分鐘？`,
+        ansNum: total,
+        ansUnit: '分鐘',
+        distractors: [total + 10, Math.max(1, total - 10), mins + times],
+        steps: [`每次 ${mins} 分鐘，進行 ${times} 次用乘法`, `${mins} × ${times} ＝ ${total}（分鐘）`],
+        exp: `${mins} × ${times} ＝ ${total} 分鐘。`
+      });
+    }
     return fromNumericProblem(qType, {
-      stem: `做一份模型需要 ${mins} 分鐘，連續做 ${times} 份相同的模型一共需要多少分鐘？`,
-      ansNum: total,
+      stem: `製作 ${times} 份相同的美勞作品一共花了 ${total} 分鐘，平均製作 1 份需要多少分鐘？`,
+      ansNum: mins,
       ansUnit: '分鐘',
-      distractors: [total + 10, total - 10, mins + times],
-      steps: [`每次 ${mins} 分鐘，做 ${times} 份用乘法`, `${mins} × ${times} ＝ ${total}（分鐘）`],
-      exp: `${mins} × ${times} ＝ ${total} 分鐘。`
+      distractors: [mins + 5, Math.max(1, mins - 5), times],
+      steps: [`總時間除以份數`, `${total} ÷ ${times} ＝ ${mins}（分鐘）`],
+      exp: `${total} ÷ ${times} ＝ ${mins} 分鐘。`
     });
   };
 
@@ -1785,12 +1839,13 @@
   };
 
   TOPIC_GENERATORS.g5_percent_ratio = function (qType) {
-    const price = randInt(2, 25) * 100;
-    const disc = pick([70, 75, 80, 85, 90]);
+    const price = randInt(2, 35) * 100;
+    const disc = pick([60, 65, 70, 75, 80, 85, 90, 95]);
+    const item = pick(['外套', '運動鞋', '後背包', '桌燈', '羽毛球拍', '手錶']);
     const ans = cleanNum((price * disc) / 100, 1);
     const label = disc % 10 === 0 ? `${disc / 10} 折` : `${disc} 折`;
     return fromNumericProblem(qType, {
-      stem: `一件定價 ${price} 元的外套週年慶打 ${label}（即售價為定價的 ${disc}%），特價是多少元？`,
+      stem: `一件定價 ${price} 元的${item}週年慶打 ${label}（即售價為定價的 ${disc}%），特價是多少元？`,
       ansNum: ans,
       ansUnit: '元',
       distractors: [price - ans, price - disc, cleanNum(ans + 100, 1)],
@@ -2144,16 +2199,27 @@
   };
 
   TOPIC_GENERATORS.g6_scale_map = function (qType) {
-    const scale = pick([500, 1000, 2000, 5000, 10000, 25000]);
-    const mapCm = randInt(2, 18);
+    const scale = pick([200, 500, 1000, 2000, 2500, 4000, 5000, 10000, 20000, 25000, 50000]);
+    const mapCm = randInt(2, 24);
     const realM = cleanNum((mapCm * scale) / 100, 1);
+    const askReal = Math.random() < 0.65;
+    if (askReal) {
+      return fromNumericProblem(qType, {
+        stem: `在比例尺 1 ： ${scale} 的地圖上，兩地相距 ${mapCm} 公分，請問實際距離是多少公尺？`,
+        ansNum: realM,
+        ansUnit: '公尺',
+        distractors: [mapCm * scale, cleanNum(realM / 10, 1), cleanNum(realM * 10, 1)],
+        steps: [`實際公分數 ＝ ${mapCm} × ${scale} ＝ ${mapCm * scale} 公分`, `換算成公尺（除以 100）：${mapCm * scale} ÷ 100 ＝ ${fmtNum(realM, 1)}（公尺）`],
+        exp: `實際距離為 ${fmtNum(realM, 1)} 公尺。`
+      });
+    }
     return fromNumericProblem(qType, {
-      stem: `在比例尺 1 ： ${scale} 的地圖上，兩地相距 ${mapCm} 公分，請問實際距離是多少公尺？`,
-      ansNum: realM,
-      ansUnit: '公尺',
-      distractors: [mapCm * scale, cleanNum(realM / 10, 1), cleanNum(realM * 10, 1)],
-      steps: [`實際公分數 ＝ ${mapCm} × ${scale} ＝ ${mapCm * scale} 公分`, `換算成公尺（除以 100）：${mapCm * scale} ÷ 100 ＝ ${fmtNum(realM, 1)}（公尺）`],
-      exp: `實際距離為 ${fmtNum(realM, 1)} 公尺。`
+      stem: `在比例尺 1 ： ${scale} 的地圖上，兩地實際距離是 ${fmtNum(realM, 1)} 公尺，在地圖上應畫成幾公分？`,
+      ansNum: mapCm,
+      ansUnit: '公分',
+      distractors: [mapCm + 2, Math.max(1, mapCm - 1), mapCm * 10],
+      steps: [`先換算成公分：${fmtNum(realM, 1)} × 100 ＝ ${mapCm * scale} 公分`, `除以比例尺倍數：${mapCm * scale} ÷ ${scale} ＝ ${mapCm}（公分）`],
+      exp: `地圖上應畫成 ${mapCm} 公分。`
     });
   };
 
@@ -2296,11 +2362,12 @@
   };
 
   TOPIC_GENERATORS.g6_pie_chart = function (qType) {
-    const total = randInt(2, 12) * 100;
-    const pct = pick([15, 20, 25, 30, 35, 40, 45, 55, 60]);
+    const total = randInt(2, 24) * 100;
+    const pct = pick([10, 12, 15, 16, 20, 24, 25, 28, 30, 32, 35, 36, 40, 44, 45, 48, 50, 55, 60, 65, 70, 75]);
+    const topic = pick(['喜歡閱讀', '喜歡打球', '喜歡繪畫', '喜歡聽音樂', '喜歡科學實驗', '搭校車上學']);
     const ans = (total * pct) / 100;
     return fromNumericProblem(qType, {
-      stem: `全校共有 ${total} 位學生，在圓形百分圖中，喜歡閱讀的人數占 ${pct}%，請問喜歡閱讀的學生有多少人？`,
+      stem: `全校共有 ${total} 位學生，在圓形百分圖中，${topic}的人數占 ${pct}%，請問${topic}的學生有多少人？`,
       ansNum: ans,
       ansUnit: '人',
       distractors: [total - ans, pct, ans + 20],
@@ -2399,6 +2466,15 @@
     return quotas;
   }
 
+  function localNormalizeStem(text) {
+    return String(text == null ? '' : text)
+      .replace(/\u3000/g, ' ')
+      .replace(/[\uFF01-\uFF5E]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0xfee0))
+      .replace(/\s+/g, '')
+      .replace(/[，。！？、；：（）()「」『』【】《》〈〉—…‧·.,!?;:'"＂＇]/g, '')
+      .toLowerCase();
+  }
+
   function generate(ctx) {
     const grade = Number(ctx.grade) || 5;
     const semester = Number(ctx.semester) || 1;
@@ -2406,24 +2482,93 @@
     const units = Array.isArray(ctx.units) && ctx.units.length > 0 ? ctx.units : [];
     const targetTotal = Number(ctx.targetTotal) || 100;
     const existingQuestions = Array.isArray(ctx.existingQuestions) ? ctx.existingQuestions : [];
-    const seenHashes = ctx.seenHashes instanceof Set ? ctx.seenHashes : new Set();
-    const paperStemSet = ctx.paperStemSet instanceof Set ? ctx.paperStemSet : new Set();
+    const normStemFn = typeof ctx.normalizeStem === 'function' ? ctx.normalizeStem : localNormalizeStem;
     const computeFp = typeof ctx.computeFingerprint === 'function'
       ? ctx.computeFingerprint
-      : (q) => `${q.type}|${q.q}`;
+      : (q) => `${q.type}|${normStemFn(q.q)}`;
+    const computePaperFp = typeof ctx.computePaperFingerprint === 'function'
+      ? ctx.computePaperFingerprint
+      : (q) => `${q.type}|${normStemFn(q.q)}`;
+
+    const excludeSet = new Set();
+    [ctx.seenHashes, ctx.excludeHashes].forEach((src) => {
+      if (src instanceof Set) {
+        src.forEach((v) => excludeSet.add(v));
+      } else if (Array.isArray(src)) {
+        src.forEach((v) => excludeSet.add(v));
+      }
+    });
+
+    // 複製本卷題幹與指紋集合（絕不直接修改傳入的 ctx 集合，避免調度器二次過濾誤刪）
+    const localStemSet = new Set();
+    if (ctx.paperStemSet instanceof Set) {
+      ctx.paperStemSet.forEach((s) => localStemSet.add(s));
+    }
+    const localPaperFpSet = new Set();
+    if (ctx.paperFingerprints instanceof Set) {
+      ctx.paperFingerprints.forEach((fp) => localPaperFpSet.add(fp));
+    }
+    const localFpSet = new Set();
+    existingQuestions.forEach((q) => {
+      if (!q) return;
+      if (q.q) localStemSet.add(normStemFn(q.q));
+      localPaperFpSet.add(computePaperFp(q));
+      localFpSet.add(computeFp(q));
+    });
 
     if (units.length === 0) return [];
 
     const quotas = computeRemainingQuotas(targetTotal, existingQuestions);
     const typeQueue = [];
-    ['tf', 'single', 'fill', 'math_work'].forEach((t) => {
+    const allMathTypes = ['tf', 'single', 'fill', 'math_work'];
+    allMathTypes.forEach((t) => {
       for (let i = 0; i < quotas[t]; i++) typeQueue.push(t);
     });
 
     const pubAbbr = PUB_ABBR[publisher] || 'kx';
     const batchStamp = Date.now().toString(36).slice(-5) + Math.floor(Math.random() * 1296).toString(36);
     const results = [];
-    const localFpSet = new Set();
+
+    function makeQuestion(raw, unitObj, idx) {
+      return Object.assign({}, raw, {
+        id: `g${grade}_s${semester}_ma_${pubAbbr}_d${batchStamp}_${String(idx + 1).padStart(3, '0')}`,
+        grade,
+        semester,
+        subject: 'math',
+        publisher,
+        unitId: unitObj.id,
+        examPeriod: unitObj.period || 'midterm',
+        unit: unitObj.label,
+        points: 1,
+        isDynamic: true
+      });
+    }
+
+    function tryGenerateForType(qType, unitObj, topicKeys, idx, maxAttempts, avoidHistory) {
+      for (let attempt = 0; attempt < maxAttempts; attempt++) {
+        const tKey = topicKeys[(idx + attempt) % topicKeys.length];
+        const genFn = TOPIC_GENERATORS[tKey] || TOPIC_GENERATORS.g5_int_four_ops;
+        const raw = genFn(qType);
+        if (!validateQuestion(raw)) continue;
+
+        const q = makeQuestion(raw, unitObj, idx);
+        const fp = computeFp(q);
+        const paperFp = computePaperFp(q);
+        const normStem = normStemFn(q.q);
+
+        if (localFpSet.has(fp) || localPaperFpSet.has(paperFp) || localStemSet.has(normStem)) {
+          continue;
+        }
+        if (avoidHistory && excludeSet.has(fp)) {
+          continue;
+        }
+        localFpSet.add(fp);
+        localPaperFpSet.add(paperFp);
+        localStemSet.add(normStem);
+        return q;
+      }
+      return null;
+    }
 
     // 均勻輪巡所有勾選的單元，確保不論選 1 個或多個單元皆均衡涵蓋
     for (let idx = 0; idx < typeQueue.length; idx++) {
@@ -2433,64 +2578,20 @@
         ? unitObj.topicKeys
         : ['g5_int_four_ops'];
 
-      let accepted = null;
-      // 第一輪嚴格避開歷史 seenHashes 與本卷重複
-      for (let attempt = 0; attempt < 45; attempt++) {
-        const tKey = topicKeys[(idx + attempt) % topicKeys.length];
-        const genFn = TOPIC_GENERATORS[tKey] || TOPIC_GENERATORS.g5_int_four_ops;
-        const raw = genFn(qType);
-        if (!validateQuestion(raw)) continue;
+      // 第一輪：嚴格避開歷史 seenHashes 與本卷重複
+      let accepted = tryGenerateForType(qType, unitObj, topicKeys, idx, 55, true);
 
-        const q = Object.assign({}, raw, {
-          id: `g${grade}_s${semester}_ma_${pubAbbr}_d${batchStamp}_${String(idx + 1).padStart(3, '0')}`,
-          grade,
-          semester,
-          subject: 'math',
-          publisher,
-          unitId: unitObj.id,
-          examPeriod: unitObj.period || 'midterm',
-          unit: unitObj.label,
-          points: 1,
-          isDynamic: true
-        });
-
-        const fp = computeFp(q);
-        const normStem = String(q.q).replace(/\s+/g, '');
-        if (seenHashes.has(fp) || localFpSet.has(fp) || paperStemSet.has(normStem)) {
-          continue;
-        }
-        localFpSet.add(fp);
-        paperStemSet.add(normStem);
-        accepted = q;
-        break;
+      // 第二輪：若歷史紀錄已抽盡，僅避開本卷內指紋與題幹重複
+      if (!accepted) {
+        accepted = tryGenerateForType(qType, unitObj, topicKeys, idx, 90, false);
       }
 
-      // 第二輪保底（僅避開本卷內重複，確保 100% 產滿配額絕不缺題）
+      // 第三輪：若該題型在單一單元參數空間觸頂，自動從同單元其他題型補足（嚴禁重複與無窮迴圈）
       if (!accepted) {
-        for (let attempt = 0; attempt < 60; attempt++) {
-          const tKey = topicKeys[(idx + attempt) % topicKeys.length];
-          const genFn = TOPIC_GENERATORS[tKey] || TOPIC_GENERATORS.g5_int_four_ops;
-          const raw = genFn(qType);
-          if (!validateQuestion(raw)) continue;
-
-          const q = Object.assign({}, raw, {
-            id: `g${grade}_s${semester}_ma_${pubAbbr}_d${batchStamp}_${String(idx + 1).padStart(3, '0')}`,
-            grade,
-            semester,
-            subject: 'math',
-            publisher,
-            unitId: unitObj.id,
-            examPeriod: unitObj.period || 'midterm',
-            unit: unitObj.label,
-            points: 1,
-            isDynamic: true
-          });
-
-          const normStem = String(q.q).replace(/\s+/g, '');
-          if (paperStemSet.has(normStem)) continue;
-          paperStemSet.add(normStem);
-          accepted = q;
-          break;
+        for (let tIdx = 0; tIdx < allMathTypes.length && !accepted; tIdx++) {
+          const altType = allMathTypes[tIdx];
+          if (altType === qType) continue;
+          accepted = tryGenerateForType(altType, unitObj, topicKeys, idx, 40, false);
         }
       }
 

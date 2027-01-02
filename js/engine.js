@@ -2387,6 +2387,119 @@
 
   // === [SEC-GRADING] ===
   /* ==================== 自動批改核心引擎 ==================== */
+  // 數學科合法中英文單位後綴（依長度由長到短排序，避免短詞搶先截斷）
+  const MATH_UNIT_SUFFIXES = [
+    '平方公分', '平方公尺', '立方公分', '立方公尺', '條對稱軸',
+    '公里/時', '公尺/秒', '公尺/分', '個頂點', '對稱軸', 'c.c.', 'km/h', 'm/s',
+    '公分', '公尺', '毫米', '公里', '公克', '公斤', '公升', '毫升', '公頃', '公畝', '公噸',
+    '小時', '分鐘', '個面', '條邊', '頂點', '個角', '條線', '萬人',
+    'cm²', 'cm2', 'cm³', 'cm3', 'm²', 'm2', 'm³', 'm3', 'cm', 'mm', 'km', 'kg', 'ml', 'dl', 'cc', 'ha',
+    '個', '面', '條', '邊', '角', '線', '元', '人', '位', '顆', '枝', '支', '根',
+    '本', '張', '片', '塊', '度', '時', '分', '秒', '倍', '段', '日', '天',
+    '盒', '袋', '瓶', '包', '隻', '臺', '台', '輛', '間', '排', '組', '箱',
+    '桶', '杯', '碗', '盤', '份', '次', '圈', '步', '歲', '年', '月', '週', '周',
+    'm', 'g', 'l', 't', '°'
+  ].sort((a, b) => b.length - a.length);
+
+  // 常見作答開頭贅字（如「答：」、「共」、「約」）
+  const MATH_LEADING_PREFIX_RE = /^(?:答案\s*[:：]?|答\s*[:：]|答(?=\s*[\d\-共約一總大])|一共|總共|大約|共|約)\s*/;
+
+  function gcdBigInt(a, b) {
+    let x = a < 0n ? -a : a;
+    let y = b < 0n ? -b : b;
+    while (y !== 0n) {
+      const t = x % y;
+      x = y;
+      y = t;
+    }
+    return x === 0n ? 1n : x;
+  }
+
+  function buildMathRational(neg, num, den) {
+    if (den === 0n) return null;
+    if (num === 0n) return { key: '0/1', display: '0' };
+    const g = gcdBigInt(num, den);
+    const rn = num / g;
+    const rd = den / g;
+    const prefix = neg ? '-' : '';
+    return {
+      key: `${prefix}${rn.toString()}/${rd.toString()}`,
+      display: rd === 1n ? `${prefix}${rn.toString()}` : `${prefix}${rn.toString()}/${rd.toString()}`
+    };
+  }
+
+  function cleanMathInput(val) {
+    let s = toHalfWidth(val).trim();
+    if (!s) return '';
+    // 移除常見開頭贅字（支援多層如「答：約 120 公分」）
+    for (let i = 0; i < 5 && MATH_LEADING_PREFIX_RE.test(s); i++) {
+      s = s.replace(MATH_LEADING_PREFIX_RE, '').trim();
+    }
+    // 保留帶分數空白格式（如「4 1/12」轉「4又1/12」），避免去空白後誤併為「41/12」
+    s = s.replace(/^(-?\d+)\s+(\d+\s*\/\s*\d+)/, '$1又$2');
+    // 去除所有前後與中間空白、尾端句號，以及千分位逗號（不誤刪「12,15」雙數分隔）
+    s = s.replace(/\s+/g, '').replace(/。+$/, '').replace(/(\d),(?=\d{3}(?!\d))/g, '$1');
+    return s;
+  }
+
+  function stripMathUnitSuffix(cleaned, ansUnit) {
+    if (!cleaned) return '';
+    const lower = cleaned.toLowerCase();
+    const customUnit = ansUnit ? toHalfWidth(ansUnit).trim().replace(/\s+/g, '') : '';
+    const customLower = customUnit.toLowerCase();
+
+    let bestLen = 0;
+    if (customLower && cleaned.length > customLower.length && lower.endsWith(customLower)) {
+      bestLen = customLower.length;
+    }
+    for (let i = 0; i < MATH_UNIT_SUFFIXES.length; i++) {
+      const u = MATH_UNIT_SUFFIXES[i];
+      if (u.length <= bestLen) break;
+      if (cleaned.length > u.length && lower.endsWith(u.toLowerCase())) {
+        bestLen = u.length;
+        break;
+      }
+    }
+    return bestLen > 0 ? cleaned.slice(0, cleaned.length - bestLen) : cleaned;
+  }
+
+  // 解析單一有效數值（支援整數、小數、分數、帶分數；拒絕含算式符號或多數字字串）
+  function parseMathNumericValue(val, ansUnit) {
+    const cleaned = cleanMathInput(val);
+    const core = stripMathUnitSuffix(cleaned, ansUnit);
+    if (!core || core.length > 64) return null;
+
+    // 1. 整數或小數（如 120、120.0、-3.25）
+    let m = core.match(/^(-?)(\d+)(?:\.(\d+))?$/);
+    if (m) {
+      const neg = m[1] === '-';
+      const fracPart = m[3] || '';
+      const num = BigInt(m[2] + fracPart);
+      const den = BigInt(`1${'0'.repeat(fracPart.length)}`);
+      return buildMathRational(neg, num, den);
+    }
+
+    // 2. 分數（如 3/4、49/12）
+    m = core.match(/^(-?)(\d+)\/(\d+)$/);
+    if (m) {
+      const neg = m[1] === '-';
+      return buildMathRational(neg, BigInt(m[2]), BigInt(m[3]));
+    }
+
+    // 3. 帶分數（如 4又1/12）
+    m = core.match(/^(-?)(\d+)又(\d+)\/(\d+)$/);
+    if (m) {
+      const neg = m[1] === '-';
+      const whole = BigInt(m[2]);
+      const fn = BigInt(m[3]);
+      const fd = BigInt(m[4]);
+      if (fd === 0n) return null;
+      return buildMathRational(neg, whole * fd + fn, fd);
+    }
+
+    return null;
+  }
+
   function normalizeFillValue(val, isEnglish) {
     let s = toHalfWidth(val).trim().replace(/\s+/g, ' ');
     if (isEnglish) {
@@ -2396,18 +2509,26 @@
   }
 
   function normalizeMathAnswer(val, ansUnit) {
-    let s = toHalfWidth(val).trim().replace(/\s+/g, '').replace(/,/g, '');
-    if (ansUnit) {
-      const u = toHalfWidth(ansUnit).trim();
-      if (u && s.endsWith(u)) {
-        s = s.slice(0, s.length - u.length).trim();
-      }
+    const parsed = parseMathNumericValue(val, ansUnit);
+    if (parsed) return parsed.display;
+    const cleaned = cleanMathInput(val);
+    return stripMathUnitSuffix(cleaned, ansUnit);
+  }
+
+  function isMathAnswerMatch(given, expected, ansUnit) {
+    const gNum = parseMathNumericValue(given, ansUnit);
+    const eNum = parseMathNumericValue(expected, ansUnit);
+    if (gNum && eNum) {
+      return gNum.key === eNum.key;
     }
-    if (/^-?\d+(\.\d+)?$/.test(s)) {
-      const n = Number(s);
-      if (!Number.isNaN(n)) return String(n);
+    // 若僅單邊為合法數值（例如作答為「12+3」或「12和15」對上標準答案「12」），絕不誤判為對
+    if (gNum || eNum) {
+      return false;
     }
-    return s;
+    // 非數值數學填空（如比較大小符號 < / = / > 或幾何名詞）採全半形正規化比對
+    const gText = toHalfWidth(given).trim().replace(/\s+/g, '');
+    const eText = toHalfWidth(expected).trim().replace(/\s+/g, '');
+    return gText !== '' && gText === eText;
   }
 
   function gradeQuestion(q, ans) {
@@ -2439,8 +2560,12 @@
         }
         case 'fill': {
           const isEn = q.subject === 'english';
+          const isMath = q.subject === 'math';
           isCorrect = q.blanks.every((blank, i) => {
             const targetList = blank.accept || [];
+            if (isMath) {
+              return targetList.some((acc) => isMathAnswerMatch(ans[i], acc, blank.unit || q.ansUnit));
+            }
             const treatEn = isEn || targetList.some((a) => /[a-zA-Z]/.test(a));
             const givenNorm = normalizeFillValue(ans[i], treatEn);
             return targetList.some((acc) => normalizeFillValue(acc, treatEn) === givenNorm);
@@ -2456,8 +2581,7 @@
           break;
         }
         case 'math_work': {
-          const givenNorm = normalizeMathAnswer(ans.finalAns, q.ansUnit);
-          isCorrect = (q.ans || []).some((acc) => normalizeMathAnswer(acc, q.ansUnit) === givenNorm);
+          isCorrect = (q.ans || []).some((acc) => isMathAnswerMatch(ans.finalAns, acc, q.ansUnit));
           break;
         }
         default:
@@ -3769,9 +3893,20 @@
     }
   }
 
-  if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', init);
-  } else {
-    init();
+  // 匯出判題純函式（供自動化驗證腳本與單元測試呼叫，不影響瀏覽器既有行為）
+  global.EXAM_GRADING = {
+    normalizeFillValue,
+    normalizeMathAnswer,
+    parseMathNumericValue,
+    isMathAnswerMatch,
+    gradeQuestion
+  };
+
+  if (typeof document !== 'undefined') {
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', init);
+    } else {
+      init();
+    }
   }
 })(window);

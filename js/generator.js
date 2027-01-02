@@ -35,11 +35,60 @@
     return copy;
   }
 
-  function normalizeStem(text) {
+  function toHalfWidth(text) {
     return String(text == null ? '' : text)
+      .replace(/\u3000/g, ' ')
+      .replace(/[\uFF01-\uFF5E]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0xfee0));
+  }
+
+  function normalizeStem(text) {
+    return toHalfWidth(text)
       .replace(/\s+/g, '')
-      .replace(/[，。！？、；：（）()「」『』]/g, '')
+      .replace(/[，。！？、；：（）()「」『』【】《》〈〉—…‧·.,!?;:'"＂＇]/g, '')
       .toLowerCase();
+  }
+
+  // 萃取各題型核心數值／標準答案特徵（不因選項洗牌而改變）
+  function extractCoreAnswerSignature(q) {
+    if (!q) return '';
+    if (q.type === 'fill' && Array.isArray(q.blanks)) {
+      return q.blanks.map((b) => normalizeStem((b && b.accept && b.accept[0]) || '')).join(',');
+    }
+    if (q.type === 'math_work' && Array.isArray(q.ans)) {
+      return normalizeStem(q.ans[0] || '');
+    }
+    if (q.type === 'single' && Array.isArray(q.options) && Number.isInteger(q.ans)) {
+      return normalizeStem(q.options[q.ans] || '');
+    }
+    if (q.type === 'multi' && Array.isArray(q.options) && Array.isArray(q.ans)) {
+      return q.ans.map((idx) => normalizeStem(q.options[idx] || '')).sort().join(',');
+    }
+    if (q.type === 'tf') {
+      return String(Boolean(q.ans));
+    }
+    if (q.type === 'match' && Array.isArray(q.left) && Array.isArray(q.right) && Array.isArray(q.ans)) {
+      return q.left
+        .map((l, idx) => `${normalizeStem(l)}=${normalizeStem(q.right[q.ans[idx]] || '')}`)
+        .sort()
+        .join(',');
+    }
+    if (q.type === 'order' && Array.isArray(q.ans)) {
+      return q.ans.map((item) => normalizeStem(item)).join(',');
+    }
+    if (q.type === 'open') {
+      return normalizeStem(String(q.sample || '').slice(0, 30));
+    }
+    return '';
+  }
+
+  // 單份考卷專屬去重指紋：標準化題幹文字＋題型＋核心數值／答案
+  function computePaperFingerprint(q) {
+    if (!q) return '';
+    return [
+      q.type || '',
+      normalizeStem(q.q || ''),
+      extractCoreAnswerSignature(q)
+    ].join('|');
   }
 
   // 雙段 32-bit FNV-1a 雜湊（短小穩定，3,000 筆僅占約 35KB localStorage 空間）
@@ -54,17 +103,12 @@
 
   function computeQuestionFingerprint(q) {
     if (!q) return '';
-    const base = [
+    const full = [
       q.grade || '',
       q.semester || '',
       q.subject || '',
-      q.type || '',
-      normalizeStem(q.q || '')
+      computePaperFingerprint(q)
     ].join('|');
-    const extra = q.type === 'fill' && Array.isArray(q.blanks)
-      ? q.blanks.map((b) => (b && b.accept && b.accept[0]) || '').join(',')
-      : (q.type === 'math_work' && Array.isArray(q.ans) ? q.ans[0] : '');
-    const full = `${base}|${extra}`;
     return `${fnv1a(full, 0x811c9dc5)}_${fnv1a(full + '#2', 0x9e3779b1)}`;
   }
 
@@ -220,8 +264,11 @@
 
     const historyHashes = loadSeenHashes();
     const seenSet = new Set(historyHashes);
+    // 卷內專屬去重集合：嚴禁任何階段（靜態、動態、seen fallback、保底補題）放入重複題目
+    const paperFingerprints = new Set();
     const paperFpSet = new Set();
     const paperStemSet = new Set();
+    const paperIdSet = new Set();
 
     // 過濾符合勾選單元的靜態種子題
     const matchingSeeds = staticSeeds.filter((q) => {
@@ -246,20 +293,41 @@
     let dynamicCount = 0;
     let reusedSeenCount = 0;
 
+    function tryAcceptQuestion(q, shouldClone) {
+      if (!q || !q.id || typeof q.q !== 'string' || !q.q.trim()) return false;
+      const paperFp = computePaperFingerprint(q);
+      const histFp = computeQuestionFingerprint(q);
+      const stemKey = normalizeStem(q.q);
+      if (
+        !paperFp ||
+        !stemKey ||
+        paperFingerprints.has(paperFp) ||
+        paperFpSet.has(histFp) ||
+        paperStemSet.has(stemKey)
+      ) {
+        return false;
+      }
+      const item = shouldClone ? cloneQuestion(q) : q;
+      if (paperIdSet.has(item.id)) {
+        item.id = `${item.id}_u${picked.length + 1}`;
+      }
+      paperFingerprints.add(paperFp);
+      paperFpSet.add(histFp);
+      paperStemSet.add(stemKey);
+      paperIdSet.add(item.id);
+      picked.push(item);
+      return true;
+    }
+
     // 1. 優先抽未做過的靜態種子題
     const orderedUnseen = shuffle ? shuffleArray(unseenSeeds) : unseenSeeds.slice();
     for (let i = 0; i < orderedUnseen.length && picked.length < targetCount; i++) {
-      const q = orderedUnseen[i];
-      const fp = computeQuestionFingerprint(q);
-      const stemKey = normalizeStem(q.q);
-      if (paperFpSet.has(fp) || paperStemSet.has(stemKey)) continue;
-      paperFpSet.add(fp);
-      paperStemSet.add(stemKey);
-      picked.push(cloneQuestion(q));
-      seedCount += 1;
+      if (tryAcceptQuestion(orderedUnseen[i], true)) {
+        seedCount += 1;
+      }
     }
 
-    // 2. 不足目標題數時，由各科動態生成器補足
+    // 2. 不足目標題數時，由各科動態生成器補足（傳入複本避免引擎誤改主集合）
     if (picked.length < targetCount && hasEngine) {
       const engine = global.GEN_SUBJECTS[subject];
       const combinedSeen = new Set(seenSet);
@@ -273,41 +341,66 @@
         units: selectedUnits,
         targetTotal: targetCount,
         needCount: targetCount - picked.length,
-        existingQuestions: picked,
+        existingQuestions: picked.slice(),
         seenHashes: combinedSeen,
         excludeHashes: combinedSeen,
-        paperStemSet,
-        computeFingerprint: computeQuestionFingerprint
+        paperStemSet: new Set(paperStemSet),
+        paperFingerprints: new Set(paperFingerprints),
+        computeFingerprint: computeQuestionFingerprint,
+        computePaperFingerprint,
+        normalizeStem
       });
 
       if (Array.isArray(generated)) {
         for (let i = 0; i < generated.length && picked.length < targetCount; i++) {
-          const q = generated[i];
-          if (!q || !q.id) continue;
-          const fp = computeQuestionFingerprint(q);
-          const stemKey = normalizeStem(q.q);
-          if (paperFpSet.has(fp) || paperStemSet.has(stemKey)) continue;
-          paperFpSet.add(fp);
-          paperStemSet.add(stemKey);
-          picked.push(q);
-          dynamicCount += 1;
+          if (tryAcceptQuestion(generated[i], false)) {
+            dynamicCount += 1;
+          }
         }
       }
     }
 
-    // 3. 若無動態生成器（或動態補題後仍不足），退回使用已做過的靜態種子題（並仍會打亂選項）
+    // 3. 若無動態生成器（或動態補題後仍不足），退回使用已做過的靜態種子題（嚴格遵守卷內零重複）
     if (picked.length < targetCount && seenSeeds.length > 0) {
       const orderedSeen = shuffle ? shuffleArray(seenSeeds) : seenSeeds.slice();
       for (let i = 0; i < orderedSeen.length && picked.length < targetCount; i++) {
-        const q = orderedSeen[i];
-        const fp = computeQuestionFingerprint(q);
-        const stemKey = normalizeStem(q.q);
-        if (paperFpSet.has(fp) || paperStemSet.has(stemKey)) continue;
-        paperFpSet.add(fp);
-        paperStemSet.add(stemKey);
-        picked.push(cloneQuestion(q));
-        seedCount += 1;
-        reusedSeenCount += 1;
+        if (tryAcceptQuestion(orderedSeen[i], true)) {
+          seedCount += 1;
+          reusedSeenCount += 1;
+        }
+      }
+    }
+
+    // 4. 若歷史 seen_hashes 抽盡後仍未滿目標題數，執行最多 2 輪動態補題（僅排除本卷指紋，絕不重複）
+    if (picked.length < targetCount && hasEngine) {
+      const engine = global.GEN_SUBJECTS[subject];
+      for (let topUp = 0; topUp < 2 && picked.length < targetCount; topUp++) {
+        const beforeLen = picked.length;
+        const generated = engine.generate({
+          grade,
+          semester,
+          subject,
+          publisher,
+          units: selectedUnits,
+          targetTotal: targetCount,
+          needCount: targetCount - picked.length,
+          existingQuestions: picked.slice(),
+          seenHashes: new Set(paperFpSet),
+          excludeHashes: new Set(paperFpSet),
+          paperStemSet: new Set(paperStemSet),
+          paperFingerprints: new Set(paperFingerprints),
+          computeFingerprint: computeQuestionFingerprint,
+          computePaperFingerprint,
+          normalizeStem
+        });
+        if (Array.isArray(generated)) {
+          for (let i = 0; i < generated.length && picked.length < targetCount; i++) {
+            if (tryAcceptQuestion(generated[i], false)) {
+              dynamicCount += 1;
+            }
+          }
+        }
+        if (picked.length === beforeLen) break;
       }
     }
 
@@ -326,13 +419,13 @@
       };
     }
 
-    // 4. 隨機打亂選項順序並重算正確索引
+    // 5. 隨機打亂選項順序並重算正確索引
     let finalQuestions = picked.map((q) => shuffleQuestionOptions(q));
     if (shuffle) {
       finalQuestions = shuffleArray(finalQuestions);
     }
 
-    // 5. 寫入防重複指紋記憶（滾動保留 3,000 筆）
+    // 6. 寫入防重複指紋記憶（滾動保留 3,000 筆）
     if (recordSeen) {
       recordSeenQuestions(finalQuestions);
     }
@@ -352,6 +445,8 @@
   global.EXAM_GENERATOR = {
     SEEN_STORAGE_KEY,
     MAX_SEEN_HASHES,
+    normalizeStem,
+    computePaperFingerprint,
     computeQuestionFingerprint,
     loadSeenHashes,
     saveSeenHashes,

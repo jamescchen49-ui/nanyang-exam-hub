@@ -381,6 +381,33 @@ if (artifactViolations.length === 0) {
 }
 
 // ============================================================================
+// 檢查 5：核心品質防線檢查（數學單位寬容比對＋單份考卷卷內零重複指紋）
+// ============================================================================
+const engineSrc = fs.existsSync(path.join(ROOT_DIR, 'js/engine.js')) ? readText('js/engine.js') : '';
+const generatorSrc = fs.existsSync(path.join(ROOT_DIR, 'js/generator.js')) ? readText('js/generator.js') : '';
+const coreGuardViolations = [];
+
+if (
+  !engineSrc.includes('MATH_UNIT_SUFFIXES') ||
+  !engineSrc.includes('parseMathNumericValue') ||
+  !engineSrc.includes('isMathAnswerMatch')
+) {
+  coreGuardViolations.push('js/engine.js 缺少數學單位寬容數值比對核心函式');
+}
+if (
+  !generatorSrc.includes('paperFingerprints') ||
+  !generatorSrc.includes('computePaperFingerprint')
+) {
+  coreGuardViolations.push('js/generator.js 缺少單份考卷卷內零重複指紋去重機制');
+}
+
+if (coreGuardViolations.length === 0) {
+  recordPass('核心判題與卷內去重防線檢查', '已確認 js/engine.js 數學單位寬容比對與 js/generator.js 卷內零重複指紋機制就緒');
+} else {
+  recordFail('核心判題與卷內去重防線檢查', coreGuardViolations.join('；'));
+}
+
+// ============================================================================
 // 輸出報告與回傳結束碼
 // ============================================================================
 console.log('=== nanyang-exam-hub CI 門禁自檢報告 ===');
