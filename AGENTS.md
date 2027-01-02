@@ -90,3 +90,12 @@
 ```bash
 node scripts/check.mjs && node scripts/verify_generator.mjs && python3 scripts/verify_bank.py
 ```
+
+---
+
+## 實作正例（Write this）與驗證迴圈
+- **Inner loop**：先查 `docs/MAP.md` 定位 `[SEC-XXX]`；改完先跑 `node scripts/check.mjs && node scripts/verify_generator.mjs`。
+- **Finish**：結案必跑 `node scripts/check.mjs && node scripts/verify_generator.mjs && python3 scripts/verify_bank.py`；異動前端核心檔必遞增 `sw.js` 的 `CACHE_NAME`。
+- **單卷 100 題零重複**：組卷以 `const paperFingerprints = new Set()`（標準化題幹＋題型＋核心答案）把關，靜態／動態／fallback 重抽皆嚴禁重複。
+- **數學單位寬容比對**：`fill`／`math_work` 先去空白、全形轉半形、剝除開頭贅字（答：／共／約）與合法中英文單位後綴，再比對單一有效數值（含算式符號仍判錯）。
+- **儲存與路徑紅線**：`math_work` 手寫筆跡僅存向量座標陣列（禁存 PNG Base64 進 `localStorage`）；全相對路徑 `./...`、零外部 CDN、嚴禁超綱。
